@@ -73,7 +73,7 @@ const formMessages = isPortuguese
 function fallbackEmail(formType, fields) {
   const subject = formType === "booking"
     ? `${isPortuguese ? "Pedido de Booking" : isSpanish ? "Solicitud de Booking" : "Booking request"} — ${fields.artist || "Caravela Amarela"}`
-    : `For Artists — ${fields.artistName}`;
+    : `${fields.request === "creative" ? "Imagem e comunicação" : "For Artists"} — ${fields.artistName}`;
   const lines = formType === "booking"
     ? [
         `Nome / Name: ${fields.contactName}`,
@@ -130,6 +130,7 @@ async function submitContactForm(form, formType) {
     if (result.notified) {
       showFormStatus(form, formMessages.success, "success");
       form.reset();
+      if (formType === "artist") setArtistContactRoute(form.dataset.activeRoute || "artist", true);
       if (formType === "booking" && selectedArtist) form.elements.artist.value = selectedArtist;
     } else {
       showFormStatus(form, formMessages.saved, "warning", fallbackHref);
@@ -281,6 +282,40 @@ if (requestedArtist && (location.hash === "#contact" || !document.querySelector(
 }
 
 const artistForm = document.querySelector("#artistContactForm");
+// The two artist-facing routes belong to one Caravela contact flow.
+// The selected service changes only the relevant form copy and validation.
+function setArtistContactRoute(route, resetRequest = false) {
+  if (!artistForm) return;
+  const creative = route === "creative";
+  const intro = document.querySelector(".artist-form-intro");
+  const select = artistForm.elements.request;
+  const links = artistForm.elements.links;
+  const message = artistForm.elements.message;
+  if (resetRequest) select.value = creative ? "creative" : "";
+  if (intro) {
+    intro.querySelector("h2").textContent = creative ? intro.dataset.creativeTitle : intro.dataset.artistTitle;
+    intro.querySelector("h2 + p").textContent = creative ? intro.dataset.creativeDescription : intro.dataset.artistDescription;
+  }
+  artistForm.querySelector("[data-links-label]").textContent = creative ? artistForm.dataset.creativeLinks : artistForm.dataset.artistLinks;
+  artistForm.querySelector("[data-message-label]").textContent = creative ? artistForm.dataset.creativeMessage : artistForm.dataset.artistMessage;
+  links.placeholder = creative ? artistForm.dataset.creativeLinksPlaceholder : artistForm.dataset.artistLinksPlaceholder;
+  links.required = !creative;
+  message.required = creative;
+  message.placeholder = creative ? artistForm.dataset.creativeMessagePlaceholder : message.dataset.artistPlaceholder;
+  artistForm.querySelector(".optional").hidden = creative;
+  artistForm.querySelector('button[type="submit"]').textContent = creative ? artistForm.dataset.creativeButton : artistForm.dataset.artistButton;
+  artistForm.dataset.activeRoute = route;
+  showFormStatus(artistForm, "", "");
+}
+if (artistForm) {
+  artistForm.elements.message.dataset.artistPlaceholder = artistForm.elements.message.placeholder;
+  document.querySelectorAll("[data-contact-route]").forEach((card) => {
+    card.addEventListener("click", () => setArtistContactRoute(card.dataset.contactRoute, true));
+  });
+  artistForm.elements.request.addEventListener("change", () => setArtistContactRoute(
+    artistForm.elements.request.value === "creative" ? "creative" : "artist"));
+  setArtistContactRoute("artist");
+}
 artistForm?.addEventListener("submit", (event) => {
   event.preventDefault();
   submitContactForm(artistForm, "artist");
@@ -670,7 +705,15 @@ function initializeMobileBookingAction() {
   action.className = "mobile-booking-cta";
   if (isArtistsPage) {
     action.href = "#artist-form";
-    action.textContent = isPortuguese ? "Enviar projeto" : isSpanish ? "Enviar proyecto" : "Send project";
+    const updateArtistAction = () => {
+      const creative = artistForm?.elements.request?.value === "creative";
+      action.textContent = creative
+        ? (isPortuguese ? "Pedir proposta" : isSpanish ? "Solicitar propuesta" : "Request proposal")
+        : (isPortuguese ? "Enviar projeto" : isSpanish ? "Enviar proyecto" : "Send project");
+    };
+    artistForm?.elements.request.addEventListener("change", updateArtistAction);
+    document.querySelectorAll("[data-contact-route]").forEach((card) => card.addEventListener("click", updateArtistAction));
+    updateArtistAction();
   } else {
     action.type = "button";
     action.textContent = isPortuguese ? "Pedir booking" : isSpanish ? "Solicitar booking" : "Request booking";
@@ -737,18 +780,3 @@ initializeMobileBookingAction();
     if (!event.target.closest('[data-stage-card]')) cards.forEach(close);
   });
 })();
-
-
-/* Ângulo Morto is an independent partner, not a Caravela service. The fallback
-   is a clearly labelled introduction request to the Caravela team. Replace only
-   with the studio's verified official URL once its independent website is live. */
-const ANGULO_MORTO_PARTNER_URL = "";
-if (ANGULO_MORTO_PARTNER_URL && /^https:\/\//i.test(ANGULO_MORTO_PARTNER_URL)) {
-  document.querySelectorAll("[data-angulo-partner]").forEach((link) => {
-    link.href = ANGULO_MORTO_PARTNER_URL;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    const action = link.querySelector(".artist-option-action");
-    if (action) action.textContent = isPortuguese ? "Conhecer o Ângulo Morto ↗" : isSpanish ? "Visitar Ângulo Morto ↗" : "Visit Ângulo Morto ↗";
-  });
-}

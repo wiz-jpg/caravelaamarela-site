@@ -116,7 +116,7 @@ function subjectFor(formType, fields) {
   if (formType === "booking") {
     return `[Booking] ${subjectValue(fields.artist)} — ${subjectValue(fields.eventDetails)}`;
   }
-  return `[For Artists] ${subjectValue(fields.artistName)} — ${subjectValue(fields.request)}`;
+  return `[${fields.request === "creative" ? "Imagem e comunicação" : "For Artists"}] ${subjectValue(fields.artistName)} — ${subjectValue(fields.request)}`;
 }
 
 function emailContent(formType, language, fields, submissionId) {
@@ -126,7 +126,7 @@ function emailContent(formType, language, fields, submissionId) {
     return { label, value };
   });
 
-  const heading = formType === "booking" ? "Novo pedido de booking" : "Novo contacto For Artists";
+  const heading = formType === "booking" ? "Novo pedido de booking" : fields.request === "creative" ? "Novo pedido de imagem e comunicação" : "Novo contacto For Artists";
   const text = [
     heading,
     `Referência: ${submissionId}`,
@@ -661,7 +661,9 @@ async function handlePost({ request, env }) {
     fields[key] = value;
   }
 
-  const missing = definition.required.filter((key) => !fields[key]);
+  const creativeRequest = formType === "artist" && fields.request === "creative";
+  const missing = definition.required.filter((key) => !(creativeRequest && key === "links") && !fields[key]);
+  if (creativeRequest && !fields.message) missing.push("message");
   if (missing.length) {
     return json({ ok: false, error: "missing_fields", fields: missing }, 400);
   }

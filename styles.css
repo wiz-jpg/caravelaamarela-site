@@ -2137,3 +2137,59 @@ h3{font-weight:800;line-height:1.14}
 .home-current .press-rail.is-dragging a{pointer-events:none}
 @media(max-width:760px){.home-current .press-motion-group>.press-card{flex-basis:84vw;width:84vw;min-width:0}.home-current .rail-arrows button{width:39px;height:39px}}
 @media(max-width:390px){.home-current .press-motion-group>.press-card{flex-basis:86vw;width:86vw}}
+
+/* --- V24 / Two distinct artist pathways --------------------------------- */
+html:has(.artists-main) { scroll-padding-top: calc(var(--header) + 20px); }
+.artists-main .artist-options-section{padding-block:clamp(20px,3vw,44px) clamp(74px,8vw,114px)}
+.artists-main .artist-option-card{min-height:clamp(410px,56svh,580px)}
+.artists-main .artist-option-number{font-size:.65rem;letter-spacing:.125em}
+.artists-main .artist-option-copy{gap:12px;padding:clamp(24px,3.15vw,46px)}
+.artists-main .artist-option-title{font-size:clamp(2.05rem,3.5vw,3.65rem);max-width:16ch;letter-spacing:-.045em;line-height:.99}
+.artists-main .artist-option-description{max-width:30ch;color:#e4e2db;font-size:clamp(.95rem,1.05vw,1.06rem)}
+.artists-main .artist-option-card.artist-option-materials{border-color:rgba(224,236,181,.30)}
+.artists-main .artist-option-card.artist-option-materials .artist-option-number{color:#dbef8a}
+.artists-main .artist-option-card.artist-option-materials .artist-option-action span{color:#dbef8a}
+.artists-main .artist-option-card.artist-option-materials:hover{border-color:#dbef8a}
+.artists-main .artist-option-card.artist-option-booking:hover{border-color:var(--gold)}
+.artists-main .artist-option-card:focus-visible{outline:3px solid currentColor;outline-offset:4px}
+.artist-model{padding-bottom:clamp(85px,9vw,130px)}
+.artist-model-head{display:flex;justify-content:space-between;align-items:end;gap:22px;border-top:1px solid var(--line2);padding-top:23px;margin-bottom:clamp(22px,3vw,46px)}
+.artist-model-head .eyebrow{max-width:190px;line-height:1.45}
+.artist-model-head h2{font-size:clamp(1.85rem,3.5vw,3.8rem);line-height:.99;letter-spacing:-.038em;max-width:18ch}
+.artist-model-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(25px,5.5vw,90px)}
+.artist-model-type{padding-top:16px;border-top:1px solid rgba(255,255,255,.17)}
+.artist-model-index{font-family:Archivo,sans-serif;font-weight:800;letter-spacing:.115em;font-size:.66rem;color:var(--gold)}
+.artist-model-type h3{font-size:clamp(1.4rem,2.4vw,2.45rem);line-height:1.05;letter-spacing:-.035em;margin:17px 0 14px;max-width:18ch}
+.artist-model-type>p{font-size:clamp(.94rem,1.08vw,1.07rem);max-width:52ch;line-height:1.55;color:#bdb9b0}
+.artist-model-type>p.artist-network-terms{border-left:2px solid var(--gold);padding-left:14px;margin-top:18px;font-size:.88rem;line-height:1.6;color:#e2ded3}
+.artist-model-note{font-size:.85rem;line-height:1.55;border-top:1px solid var(--line);padding-top:17px;margin-top:32px;max-width:88ch;color:#999489}
+.artist-form-grid h2{max-width:11ch;font-size:clamp(2.7rem,5vw,4.5rem)}
+.artist-form-intro>p:not(.eyebrow){max-width:34ch}
+.artist-form .btn{width:100%}
+.artist-form-section{scroll-margin-top:var(--header)}
+@media(max-width:760px){
+  .artists-main .artist-options-section{padding-block:12px 66px}
+  .artists-main .artist-options-grid{gap:11px}
+  .artists-main .artist-option-card{min-height:clamp(315px,44svh,395px)}
+  .artists-main .artist-option-copy{padding:22px;gap:10px}
+  .artists-main .artist-option-title{font-size:clamp(2.05rem,8vw,2.85rem);max-width:14ch}
+  .artists-main .artist-option-description{font-size:.93rem}
+  .artist-model-head{display:block;padding-top:18px;margin-bottom:26px}
+  .artist-model-head h2{margin-top:16px;font-size:2.1rem}
+  .artist-model-grid{grid-template-columns:1fr;gap:30px}
+  .artist-model-type h3{font-size:1.8rem}
+  .artist-model{padding-bottom:66px}
+  .artist-model-note{margin-top:30px}
+  .artist-form-grid h2{font-size:2.8rem}
+}
+
+@media(prefers-reduced-motion:reduce){.artist-option-photo{transition:none!important}}
+
+.artists-main .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;clip-path:inset(50%)}
+
+
+
+/* V26: operational partner introduction without requiring a public studio site. */
+.artists-main .artist-options-section{padding-bottom:clamp(48px,6vw,76px)}
+.artist-partner-disclaimer{max-width:1020px;margin:16px auto 0;padding:0 clamp(18px,3vw,32px);color:#aaa59d;font-size:.83rem;line-height:1.5;text-align:center}
+@media(max-width:760px){.artist-partner-disclaimer{text-align:left;font-size:.79rem;margin-top:14px;padding-inline:22px}}

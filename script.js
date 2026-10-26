@@ -45,7 +45,7 @@ function currentArtistName() {
   return artist === "wild" ? "WILDCHAINS" : artist === "devil" ? "Devil of a Woman" : "";
 }
 
-// Both contact forms continue to use the existing D1 + email endpoint.
+// Caravela contact forms continue to use its own D1 + email endpoint.
 const formMessages = isPortuguese
   ? {
       sending: "A enviar…",
@@ -398,20 +398,6 @@ function initializeAutoRails() {
   });
 }
 
-// Artist service tiles take visitors straight to the relevant request.
-document.querySelectorAll("[data-artist-path]").forEach((card) => {
-  card.addEventListener("click", () => {
-    const select = document.getElementById("artistRequest");
-    if (!select) return;
-    const isBooking = card.dataset.artistPath === "booking";
-    const text = isBooking
-      ? (isPortuguese ? "Representação / Booking" : isSpanish ? "Representación / Booking" : "Representation / Booking")
-      : (isPortuguese ? "Imagem e comunicação" : isSpanish ? "Imagen y comunicación" : "Creative & press materials");
-    const match = [...select.options].find((option) => option.textContent.trim() === text);
-    if (match) select.value = match.value;
-  });
-});
-
 // V22: a news carousel that can be dragged and swiped in either direction.
 // Only the middle group is editorial content; the outer groups are visual
 // buffers for seamless looping, hidden from assistive technology.
@@ -751,3 +737,18 @@ initializeMobileBookingAction();
     if (!event.target.closest('[data-stage-card]')) cards.forEach(close);
   });
 })();
+
+
+/* Ângulo Morto is an independent partner, not a Caravela service. The fallback
+   is a clearly labelled introduction request to the Caravela team. Replace only
+   with the studio's verified official URL once its independent website is live. */
+const ANGULO_MORTO_PARTNER_URL = "";
+if (ANGULO_MORTO_PARTNER_URL && /^https:\/\//i.test(ANGULO_MORTO_PARTNER_URL)) {
+  document.querySelectorAll("[data-angulo-partner]").forEach((link) => {
+    link.href = ANGULO_MORTO_PARTNER_URL;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    const action = link.querySelector(".artist-option-action");
+    if (action) action.textContent = isPortuguese ? "Conhecer o Ângulo Morto ↗" : isSpanish ? "Visitar Ângulo Morto ↗" : "Visit Ângulo Morto ↗";
+  });
+}

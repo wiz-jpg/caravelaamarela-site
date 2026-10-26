@@ -126,8 +126,9 @@ function emailContent(formType, language, fields, submissionId) {
     return { label, value };
   });
 
+  const heading = formType === "booking" ? "Novo pedido de booking" : "Novo contacto For Artists";
   const text = [
-    formType === "booking" ? "Novo pedido de booking" : "Novo contacto For Artists",
+    heading,
     `Referência: ${submissionId}`,
     `Idioma do formulário: ${language}`,
     "",
@@ -143,7 +144,7 @@ function emailContent(formType, language, fields, submissionId) {
 
   const html = `
     <div style="font-family:Arial,sans-serif;color:#181818;line-height:1.5">
-      <h1 style="font-size:22px">${formType === "booking" ? "Novo pedido de booking" : "Novo contacto For Artists"}</h1>
+      <h1 style="font-size:22px">${heading}</h1>
       <p><strong>Referência:</strong> ${escapeHtml(submissionId)}<br><strong>Idioma:</strong> ${escapeHtml(language)}</p>
       <table style="width:100%;max-width:760px;border-collapse:collapse;border:1px solid #ddd">${htmlRows}</table>
       <p style="margin-top:18px">Responde diretamente a este email para contactar ${escapeHtml(fields.contactEmail)}.</p>

@@ -107,9 +107,12 @@ export async function operationalOverview(env,{showDetails=false,now=Date.now()}
   const signalTable=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='control_mail_signals'").first();
   const signalStats=signalTable?await db.prepare(
     "SELECT COUNT(*) AS n, MAX(observed_ms) AS last_ms FROM control_mail_signals").first():null;
+  const bridgeRow=env.CONTROL_BRIDGE_SHEET_ID?await db.prepare("SELECT value FROM control_state WHERE key='bridge:last'").first():null;
+  let bridge=null;try{if(bridgeRow)bridge=JSON.parse(bridgeRow.value)}catch{}
+  if(bridge&&!showDetails)delete bridge.issues;
   const settings={
     zoho:env.ZOHO_ENABLED==="true"&&!!env.ZOHO_DB,
-    sheets:!!(env.CONTROL_GOOGLE_SERVICE_ACCOUNT_JSON&&env.CONTROL_ACTIONS_SHEET_ID&&env.CONTROL_ARTISTS_SHEET_ID)
+    sheets:!!(env.CONTROL_GOOGLE_SERVICE_ACCOUNT_JSON&&(env.CONTROL_BRIDGE_SHEET_ID||(env.CONTROL_ACTIONS_SHEET_ID&&env.CONTROL_ARTISTS_SHEET_ID)))
   };
   const statuses=[zoho,sheets].map(run=>({
     ...run,configured:settings[run.provider],
@@ -132,6 +135,7 @@ export async function operationalOverview(env,{showDetails=false,now=Date.now()}
       pending_inbox:Math.max(0,(msgCount.incoming||0)-(signalStats?.n||0)),
       last_review_signal_ms:signalStats?.last_ms||null},
     sync:statuses,
+    bridge:{configured:!!env.CONTROL_BRIDGE_SHEET_ID,summary:bridge},
     automation:{
       configured:typeof env.CONTROL_CRON_TOKEN==="string"&&env.CONTROL_CRON_TOKEN.length>=43,
       observed:statuses.some(s=>s.last_automatic_success_ms!==null),

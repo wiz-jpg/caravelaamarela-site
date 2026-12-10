@@ -201,7 +201,7 @@ export async function handleControl(request,env,url,zohoReader) {
     if(route==="sheets/sync"){
       if(request.method!=="POST")return reject("method_not_allowed",405);
       if(!env.CONTROL_GOOGLE_SERVICE_ACCOUNT_JSON||
-         !env.CONTROL_ACTIONS_SHEET_ID||!env.CONTROL_ARTISTS_SHEET_ID)
+         (!env.CONTROL_BRIDGE_SHEET_ID&&(!env.CONTROL_ACTIONS_SHEET_ID||!env.CONTROL_ARTISTS_SHEET_ID)))
         return reject("sheets_credentials_required",409);
       try{return respond(await syncGoogleSheets(env,{trigger:cron?"cron":"manual"}));}
       catch{return reject("sheets_sync_failed",502);}
@@ -224,7 +224,7 @@ export async function handleControl(request,env,url,zohoReader) {
       const sources=await db.prepare("SELECT source_key,MAX(captured_ms) AS last_capture_ms,COUNT(*) AS versions FROM control_source_revisions GROUP BY source_key").all();
       return respond({ok:true,schema_ready:true,active_snapshot:selected?.value||null,
         snapshots:snapshots.results||[],mail:mail.results||[],sources:sources.results||[],
-        gmail_connected:false,sheets_credentials_present:!!(env.CONTROL_GOOGLE_SERVICE_ACCOUNT_JSON&&env.CONTROL_ACTIONS_SHEET_ID&&env.CONTROL_ARTISTS_SHEET_ID),
+        gmail_connected:false,sheets_credentials_present:!!(env.CONTROL_GOOGLE_SERVICE_ACCOUNT_JSON&&(env.CONTROL_BRIDGE_SHEET_ID||(env.CONTROL_ACTIONS_SHEET_ID&&env.CONTROL_ARTISTS_SHEET_ID))),
         scheduled_sync_configured:!!env.CONTROL_CRON_TOKEN,
         offsite_backup_configured:env.CONTROL_R2_BACKUP_ENABLED==="true"&&!!env.CONTROL_BACKUP_BUCKET,
         verified_offsite_copies:(await db.prepare("SELECT COUNT(*) AS n FROM control_backup_copies").first())?.n||0});

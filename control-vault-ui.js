@@ -287,6 +287,9 @@
       say("Concluído: "+payload.scanned+" mensagens consultadas, "+
         payload.new_records+" novos registos de metadados preservados, "+
         payload.total_indexed+" no histórico D1.");
+    }else if(payload.bridge){
+      say("Ponte: "+payload.bridge.created+" criados, "+payload.bridge.patched+" atualizados, "+payload.bridge.pending+" em fila, "+(payload.bridge.review+payload.bridge.conflicts)+" a validar.");
+      for(const ev of ["caravela-control-booking-updated","caravela-control-contacts-updated","caravela-control-agenda-updated"])window.dispatchEvent(new Event(ev));
     }else{
       say("Concluído: "+payload.sources_scanned+" fontes Sheets verificadas. "+
         payload.changed_sources.length+" com nova revisão preservada.");

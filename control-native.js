@@ -465,10 +465,11 @@ function appendRevision(db,kind,id,record,actor,revision,mailReview=null){
       JSON.stringify({actor:actor||"legacy_admin",revision_event:eventId}),eventId);
   return {statements:[query,audit],eventId};
 }
-export async function handleNative(request,env,url,route,{canRead=false,canWrite=false,actor="",mailReview=null}={}){
+export async function handleNative(request,env,url,route,{canRead=false,canWrite=false,actor="",mailReview=null,bridgeCreate=false}={}){
   if(!env.ZOHO_DB||!canRead)return fail("forbidden",403);
   const kind=route.slice("native/".length);
   if(!operation(kind))return fail("not_found",404);
+  if(bridgeCreate&&(!["contacts","booking","agenda","opportunities","press_plans"].includes(kind)||request.method!=="POST"))return fail("bridge_operation_forbidden",403);
   if(mailReview&&(kind!=="booking"||!["POST","PATCH"].includes(request.method)||
       !actor||!/^\d{1,35}$/.test(mailReview.message_id||"")||
       !Number.isInteger(mailReview.revision)||mailReview.revision<0))
@@ -557,7 +558,7 @@ export async function handleNative(request,env,url,route,{canRead=false,canWrite
   if(!record)return fail("invalid_record",422);
   const id=request.method==="POST"?
     (kind==="contacts"&&LEGACY_ID.test(input.id)?input.id:
-      (mailReview||kind==="booking_reviews"||kind==="agenda")&&UUID.test(input.id||"")?input.id:crypto.randomUUID()):input.id;
+      (mailReview||bridgeCreate||kind==="booking_reviews"||kind==="agenda")&&UUID.test(input.id||"")?input.id:crypto.randomUUID()):input.id;
   if(!validId(id))return fail("invalid_id",422);
   // Do not allow hand-crafted historical references for newly created records.
   if(request.method==="POST"&&kind==="contacts"&&record.origin_id&&record.origin_id!==id)

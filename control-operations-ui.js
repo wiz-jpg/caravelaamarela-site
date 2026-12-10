@@ -79,6 +79,7 @@
         (record.last_success_ms?" · "+fmt(record.last_success_ms):"");
       holder.append(info(labels[record.provider]||record.provider,value,record.freshness));
     }
+    if(data.bridge?.configured){const b=data.bridge.summary;holder.append(info("Ponte ChatGPT",b?b.created+" criados · "+b.patched+" atualizados · "+b.pending+" em fila · "+(b.review+b.conflicts)+" a validar":"A aguardar primeira execução",b&&b.review+b.conflicts?"warning":b?"recent":"warning"));}
     const source=data.mode!=="historical_only"&&data.operational?.needs_source_review;
     const mode=data.mode==="historical_only"?"Arquivo histórico preservado · gestão diária no Booking nativo":
       "Fonte AÇÕES capturada em "+fmt(data.sheet_last_capture_ms);
@@ -93,7 +94,11 @@
     if(data.mode==="historical_only"){
       caption.textContent="Ações históricas consultáveis · gestão de tarefas no CRM nativo";
       const el=document.createElement("p");el.className="cc-notice";
-      el.textContent="A fonte Sheets é opcional. Regista e acompanha os novos follow-ups em Booking e ações; as próximas tarefas aparecem no bloco Trabalho diário.";area.append(el);return;
+      const b=data.bridge?.summary;
+      el.textContent=data.bridge?.configured?(b?"Ponte privada: "+b.rows+" pedidos lidos. Última leitura "+fmt(b.updated_ms)+". Os conflitos e estados sensíveis exigem validação.":"Ponte configurada; nenhuma leitura comprovada. A sincronização usa o agendamento existente."):"A fonte Sheets é opcional. Regista e acompanha os novos follow-ups em Booking e ações.";
+      area.append(el);
+      for(const issue of b?.issues||[]){const p=document.createElement("p");p.className="cc-notice";p.textContent=issue.title+" · "+issue.reason;area.append(p)}
+      return;
     }
     if(data.operational?.due_count===undefined){
       caption.textContent="Resumo disponível — sem permissões para consultar tarefas individuais";

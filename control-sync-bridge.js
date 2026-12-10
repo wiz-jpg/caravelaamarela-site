@@ -132,7 +132,8 @@ export async function readBridge(env,token,fetcher=fetch){
  const id=env.CONTROL_BRIDGE_SHEET_ID;
  if(typeof id!=="string"||!/^[A-Za-z0-9_-]{25,125}$/.test(id))throw Error("bridge_configuration_invalid");
  const url="https://sheets.googleapis.com/v4/spreadsheets/"+id+"/values/"+encodeURIComponent("QUEUE!A:F")+"?valueRenderOption=UNFORMATTED_VALUE";
- const res=await fetcher(url,{headers:{Authorization:"Bearer "+token,Accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)}).catch(()=>{throw Error("bridge_google_transport")});
+ const res=await fetcher(url,{headers:{Authorization:"Bearer "+token,Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(12000)}).catch(()=>{throw Error("bridge_google_transport")});
+ if(res.status>=300&&res.status<400)throw Error("bridge_google_redirect");
  if(!res.ok){
    let body=null;try{body=await res.json()}catch{}
    const reasons=[...(body?.error?.details||[]),...(body?.error?.errors||[])].map(x=>x.reason);

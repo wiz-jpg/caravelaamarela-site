@@ -16,10 +16,10 @@ function importedKey(pem){
 }
 export function sheetsDiagnostic(error){
   const code=String(error?.message||"");
-  const allowed=new Set(["google_account_not_configured","google_private_key_invalid","google_auth_failed","google_auth_transport","google_sheet_read_failed","google_sheet_invalid_response","google_sources_not_configured","google_sheet_exceeds_limit","google_sheet_exceeds_storage_limit","sheets_sync_in_progress","bridge_configuration_invalid","bridge_google_read_failed","bridge_google_api_disabled","bridge_google_permission_denied","bridge_google_sheet_not_found","bridge_google_range_invalid","bridge_google_quota","bridge_google_transport","bridge_size_limit","bridge_header_or_limit","bridge_invalid_row","bridge_duplicate_or_invalid_id","bridge_invalid_envelope","bridge_invalid_json","bridge_invalid_record","bridge_archive_unavailable","bridge_native_unavailable","bridge_native_write_failed","bridge_storage_error"]);
+  const allowed=new Set(["google_account_not_configured","google_private_key_invalid","google_auth_failed","google_auth_transport","google_auth_redirect","bridge_google_redirect","google_sheet_read_failed","google_sheet_invalid_response","google_sources_not_configured","google_sheet_exceeds_limit","google_sheet_exceeds_storage_limit","sheets_sync_in_progress","bridge_configuration_invalid","bridge_google_read_failed","bridge_google_api_disabled","bridge_google_permission_denied","bridge_google_sheet_not_found","bridge_google_range_invalid","bridge_google_quota","bridge_google_transport","bridge_size_limit","bridge_header_or_limit","bridge_invalid_row","bridge_duplicate_or_invalid_id","bridge_invalid_envelope","bridge_invalid_json","bridge_invalid_record","bridge_archive_unavailable","bridge_native_unavailable","bridge_native_write_failed","bridge_storage_error"]);
   return allowed.has(code)?code:"sheets_storage_or_runtime_error";
 }
-async function serviceAccountAccess(env){
+export async function serviceAccountAccess(env,fetcher=fetch){
   let account;
   try{account=JSON.parse(env.CONTROL_GOOGLE_SERVICE_ACCOUNT_JSON||"");}catch{throw Error("google_account_not_configured");}
   if(!account||account.type!=="service_account"||
@@ -37,11 +37,12 @@ async function serviceAccountAccess(env){
       {name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
     signature=asBase64Url(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,encoder.encode(value)));
   }catch{throw Error("google_private_key_invalid");}
-  const response=await fetch(TOKEN_URL,{method:"POST",redirect:"error",
+  const response=await fetcher(TOKEN_URL,{method:"POST",redirect:"manual",
     signal:AbortSignal.timeout(15000),
     headers:{"Content-Type":"application/x-www-form-urlencoded","Accept":"application/json"},
     body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",
       assertion:value+"."+signature})}).catch(()=>{throw Error("google_auth_transport")});
+  if(response.status>=300&&response.status<400)throw Error("google_auth_redirect");
   if(!response.ok)throw Error("google_auth_failed");
   const body=await response.json();
   if(typeof body.access_token!=="string"||!body.access_token)throw Error("google_auth_failed");
@@ -69,9 +70,10 @@ async function readWorkbook(source,token){
   const params=new URLSearchParams({valueRenderOption:"FORMATTED_VALUE"});
   for(const range of source.ranges)params.append("ranges",range);
   const url=API_ORIGIN+"/v4/spreadsheets/"+source.id+"/values:batchGet?"+params;
-  const response=await fetch(url,{method:"GET",redirect:"error",
+  const response=await fetch(url,{method:"GET",redirect:"manual",
     signal:AbortSignal.timeout(20000),
     headers:{"Authorization":"Bearer "+token,"Accept":"application/json"}});
+  if(response.status>=300&&response.status<400)throw Error("bridge_google_redirect");
   if(!response.ok)throw Error("google_sheet_read_failed");
   const result=await response.json();
   if(!Array.isArray(result.valueRanges)||

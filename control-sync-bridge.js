@@ -1,0 +1,139 @@
+/* Private operational bridge. Read-only Google account; D1 writes via
+ * native validators and audit. No external actions or deletions. */
+import {handleNative,nativeArchive,validateNative} from "./control-native.js";
+const HEAD=["update_id","created_at","kind","operation","record_json","evidence_reference"];
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const KINDS=new Set(["contacts","booking","agenda","opportunities","press_plans"]);
+const HOST="https://feature-zoho-mail-readonly-o.caravelaamarela-site.pages.dev";
+const clean=x=>String(x??"").trim();
+const normal=x=>clean(x).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+const emails=x=>(Array.isArray(x.emails)?x.emails:[]).map(e=>clean(e).toLowerCase()).filter(Boolean);
+const identity=(kind,r)=>kind==="contacts"?[r.kind,r.name,r.city].map(normal).join("|"):
+ kind==="booking"?[r.contact_name,r.artist,r.subject].map(normal).join("|"):
+ kind==="agenda"?[r.title,r.artist,r.kind,r.start_date,r.end_date].map(normal).join("|"):
+ [r.title,r.artist,r.kind,kind==="opportunities"?r.provider:r.event_date].map(normal).join("|");
+const title=(k,r)=>clean(r.name||r.title||(r.contact_name+" · "+r.artist+" · "+r.subject)).slice(0,220);
+const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,"0")).join("");
+async function native(env,k,method="GET",record){
+ const url=new URL(HOST+"/api/control/native/"+k);
+ const req=new Request(url,{method,headers:{"X-Caravela-Request":"1","Origin":HOST,"Content-Type":"application/json"},...(record?{body:JSON.stringify(record)}:{})});
+ const res=await handleNative(req,env,url,"native/"+k,{canRead:true,canWrite:method!=="GET",actor:"sheets_bridge",bridgeCreate:method==="POST"});
+ return {status:res.status,...await res.json()};
+}
+export function parseQueue(values){
+ if(!Array.isArray(values)||!Array.isArray(values[0])||HEAD.some((h,i)=>values[0][i]!==h)||values.length>2001)throw Error("bridge_header_or_limit");
+ const seen=new Set(),rows=[];
+ for(const raw of values.slice(1)){
+  if(!Array.isArray(raw))throw Error("bridge_invalid_row");
+  if(raw.every(x=>!clean(x)))continue;
+  const [id,created,k,op,body,evidence]=raw.map(clean);
+  if(!UUID.test(id)||seen.has(id))throw Error("bridge_duplicate_or_invalid_id");
+  seen.add(id);
+  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(created)||!Number.isFinite(Date.parse(created))||
+    !KINDS.has(k)||!["create","patch"].includes(op)||!body||body.length>6200||!evidence||evidence.length>450)throw Error("bridge_invalid_envelope");
+  let record;
+  try{record=JSON.parse(body)}catch{throw Error("bridge_invalid_json")}
+  if(!record||typeof record!=="object"||Array.isArray(record)||!UUID.test(record.id||""))throw Error("bridge_invalid_record");
+  rows.push({id,created,k,op,record,evidence,raw:JSON.stringify([id,created,k,op,body,evidence])});
+ }
+ return rows;
+}
+export function prepare(row,state){
+ const k=row.k,r={...row.record},all=state[k]||[];
+ const label=title(k,r);
+ const result=(state,reason,record=null)=>({state,reason,title:label,record});
+ const found=all.find(x=>x.id===r.id);
+ if(row.op==="patch"){
+  if(!found||!r.revision||r.revision!==found.revision)return result("review","revision_or_record_missing");
+  const permitted=k==="contacts"?["next_step","review_date","owner","network_goal","network_priority","network_role","network_beneficiary"]:
+    k==="booking"?["next_step","due_date","owner"]:k==="agenda"?["owner"]:
+    k==="opportunities"||k==="press_plans"?["next_step","review_date","owner"]:[];
+  const keys=Object.keys(r).filter(x=>!["id","revision"].includes(x));
+  if(!keys.length||keys.some(x=>!permitted.includes(x)))return result("review","sensitive_change_requires_human");
+  const next={...found,...r};
+  if(!validateNative(k,next))return result("review","invalid_patch");
+  return result("apply","metadata_patch",next);
+ }
+ if(found)return result("preserved","record_exists");
+ if(all.some(x=>identity(k,x)===identity(k,r)))return result("review","possible_duplicate");
+ delete r.revision;
+ if(k==="contacts"){
+  const known=[...all,...(state.archive||[])];
+  if(known.some(x=>normal(x.name)===normal(r.name)||emails(x).some(e=>emails(r).includes(e))))return result("review","existing_contact");
+  r.contact_policy="review";r.authorization_source="none";r.authorization_email="";r.authorization_reference="";
+  r.origin_id="";r.canonical_id="";r.linked_producer_ids=[];
+ }
+ if(k==="booking"){
+  const known=new Map([...(state.archive||[]),...(state.contacts||[])].map(x=>[x.id,x]));
+  const addr=clean(r.contact_email).toLowerCase();
+  const matches=[...known.values()].filter(x=>addr&&emails(x).includes(addr));
+  r.contact_id=matches.length===1&&normal(matches[0].name)===normal(r.contact_name)?matches[0].id:"";
+  if(["confirmed","sent_verified"].includes(r.stage)){
+   const original=r.stage;
+   r.stage=original==="confirmed"?"reply_reported":"contact_reported";
+   r.evidence_type=original==="confirmed"?"received_message":"sent_message";
+   r.notes=("Estado indicado pela fonte: "+original+". Validação comercial humana pendente. "+clean(r.notes)).slice(0,1600);
+  }
+  r.evidence_reference=clean(r.evidence_reference)||row.evidence;
+ }
+ if(k==="agenda"&&r.status!=="planned")return result("review","agenda_status_requires_human");
+ if(k==="opportunities"&&r.availability==="open_verified")return result("review","open_call_requires_validation");
+ if(k==="press_plans"&&r.status!=="planned")return result("review","press_status_requires_human");
+ if(!validateNative(k,r))return result("review","invalid_native_record");
+ return result("apply","new_record",r);
+}
+export async function processBridge(env,values,{limit=4}={}){
+ const db=env.ZOHO_DB,rows=parseQueue(values);
+ const receipts=await db.prepare("SELECT key,value FROM control_state WHERE key LIKE 'bridge:receipt:%'").all();
+ const done=new Map((receipts.results||[]).map(x=>[x.key.slice("bridge:receipt:".length),JSON.parse(x.value)]));
+ const pending=[],conflicts=[];
+ for(const row of rows){
+  row.digest=await hash(row.raw);
+  const old=done.get(row.id);
+  if(old){if(old.digest!==row.digest)conflicts.push({id:row.id,title:title(row.k,row.record),reason:"immutable_id_changed"});}
+  else pending.push(row);
+ }
+ const state={};
+ let created=0,patched=0,review=0,preserved=0;
+ const outcomes=[];
+ if(pending.length){
+  const kinds=new Set(pending.slice(0,limit).map(x=>x.k));
+  if(kinds.has("contacts")||kinds.has("booking")){
+   kinds.add("contacts");const archive=await (await nativeArchive(env)).json();
+   if(!archive.ok)throw Error("bridge_archive_unavailable");state.archive=archive.contacts||[];
+  }
+  for(const k of kinds){const d=await native(env,k);if(!d.ok)throw Error("bridge_native_unavailable");state[k]=d.records||[]}
+  for(const row of pending.slice(0,limit)){
+   const p=prepare(row,state);
+   let outcome=p.state,reason=p.reason;
+   if(p.state==="apply"){
+    const d=await native(env,row.k,row.op==="create"?"POST":"PATCH",p.record);
+    if(!d.ok){
+     if(d.status>=500)throw Error("bridge_native_write_failed");
+     outcome="review";reason=clean(d.error||"native_rejected").slice(0,80);
+    }else{
+     outcome=row.op==="create"?"created":"patched";
+     const list=state[row.k]||[];state[row.k]=[d.record,...list.filter(x=>x.id!==d.record.id)];
+    }
+   }
+   const receipt={digest:row.digest,outcome,reason,title:p.title,kind:row.k,record_id:row.record.id,at:Date.now()};
+   await db.prepare("INSERT OR IGNORE INTO control_state(key,value,changed_ms) VALUES(?,?,?)").bind("bridge:receipt:"+row.id,JSON.stringify(receipt),Date.now()).run();
+   done.set(row.id,receipt);outcomes.push(receipt);
+   if(outcome==="created")created++;else if(outcome==="patched")patched++;else if(outcome==="review")review++;else preserved++;
+  }
+ }
+ const activeReceipts=rows.map(x=>done.get(x.id)).filter(Boolean);
+ const summary={rows:rows.length,pending:Math.max(0,pending.length-outcomes.length),created:activeReceipts.filter(x=>x.outcome==="created").length,patched:activeReceipts.filter(x=>x.outcome==="patched").length,preserved:activeReceipts.filter(x=>x.outcome==="preserved").length,review:activeReceipts.filter(x=>x.outcome==="review").length,conflicts:conflicts.length,
+  issues:[...conflicts,...activeReceipts.filter(x=>x.outcome==="review").map(x=>({title:x.title,reason:x.reason,kind:x.kind}))].slice(0,100),updated_ms:Date.now()};
+ await db.prepare("INSERT INTO control_state(key,value,changed_ms) VALUES('bridge:last',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,changed_ms=excluded.changed_ms").bind(JSON.stringify(summary),Date.now()).run();
+ return {summary,created,patched,review,preserved};
+}
+export async function readBridge(env,token,fetcher=fetch){
+ const id=env.CONTROL_BRIDGE_SHEET_ID;
+ if(typeof id!=="string"||!/^[A-Za-z0-9_-]{25,125}$/.test(id))throw Error("bridge_configuration_invalid");
+ const url="https://sheets.googleapis.com/v4/spreadsheets/"+id+"/values/"+encodeURIComponent("QUEUE!A:F")+"?valueRenderOption=UNFORMATTED_VALUE";
+ const res=await fetcher(url,{headers:{Authorization:"Bearer "+token,Accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)});
+ if(!res.ok)throw Error("bridge_google_read_failed");
+ const raw=await res.text();if(raw.length>1600000)throw Error("bridge_size_limit");
+ return processBridge(env,JSON.parse(raw).values);
+}

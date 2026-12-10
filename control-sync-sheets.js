@@ -1,4 +1,5 @@
 /* Caravela Control: Google Sheets service-account READ ONLY snapshots. */
+import {readBridge} from "./control-sync-bridge.js";
 const SCOPE="https://www.googleapis.com/auth/spreadsheets.readonly";
 const TOKEN_URL="https://oauth2.googleapis.com/token";
 const API_ORIGIN="https://sheets.googleapis.com";
@@ -91,12 +92,19 @@ async function unlockSheets(db,runId){
     "WHERE key='sheets_sync_lock' AND value=?").bind(runId).run();
 }
 export async function syncGoogleSheets(env,{trigger="manual"}={}){
-  const sources=configs(env);
+  const isBridge=!!env.CONTROL_BRIDGE_SHEET_ID;
+  const sources=isBridge?[]:configs(env);
   const db=env.ZOHO_DB,runId=crypto.randomUUID(),started=Date.now();
   if(!(await lockSheets(db,runId)))throw Error("sheets_sync_in_progress");
   const added=[];
   try{
     const token=await serviceAccountAccess(env);
+    if(isBridge){
+      const b=await readBridge(env,token);
+      await db.prepare("INSERT INTO control_sync_runs(id,provider,started_ms,completed_ms,status,new_records,examined_records,reason,meta_json) VALUES(?,'sheets',?,?,'complete',?,?,'',?)")
+        .bind(runId,started,Date.now(),b.created+b.patched,b.summary.rows,JSON.stringify({trigger:trigger==="cron"?"cron":"manual",bridge:true,pending:b.summary.pending,review:b.summary.review})).run();
+      return {ok:true,provider:"sheets",sources_scanned:1,changed_sources:[],read_only:true,source_read_only:true,bridge:b.summary,new_records:b.created+b.patched};
+    }
     for(const source of sources){
       const workbook=await readWorkbook(source,token);
       const raw=JSON.stringify(workbook);

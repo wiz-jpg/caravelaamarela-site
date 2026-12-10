@@ -269,7 +269,7 @@ test("home press summaries link to Culture and district sections instead of copy
  assert.match(home,/caravela-press-focus-region/);
  assert.match(ui,/function pressTargets\(event\)/);
  assert.match(ui,/caravela-press-focus-region/);
- assert.match(get("crm-control.html"),/control-home-focus-ui\.js\?v=20261210v4b/);
+ assert.match(get("crm-control.html"),/control-home-focus-ui\.js\?v=20261210import2/);
 });
 
 
@@ -303,7 +303,7 @@ test("empty drafts and static opportunity source catalogs are collapsed by defau
   "control-booking-board-ui.js","control-home-focus-ui.js",
   "control-auto-review-ui.js","control-mail-drafts-ui.js",
   "control-opportunities-ui.js","control-vault-ui.js"
- ])assert.match(html,new RegExp(asset.replaceAll(".","\\.")+"\\?v="+(["control-home-focus-ui.js","control-vault-ui.js"].includes(asset)?"20261210v4b":"20261017workflow3")));
+ ])assert.match(html,new RegExp(asset.replaceAll(".","\\.")+"\\?v="+(asset==="control-home-focus-ui.js"?"20261210import2":["control-vault-ui.js"].includes(asset)?"20261210v4b":"20261017workflow3")));
 });
 test("live festival radar displays provider readiness and supports PT, ES, FR",()=>{
  const ui=get("control-booking-board-ui.js"),transport=get("control-vault-ui.js"),

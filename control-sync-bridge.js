@@ -4,6 +4,10 @@ import {handleNative,nativeArchive,validateNative} from "./control-native.js";
 const HEAD=["update_id","created_at","kind","operation","record_json","evidence_reference"];
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const KINDS=new Set(["contacts","booking","agenda","opportunities","press_plans"]);
+const BRIDGE_VERSION=2;
+const RECHECK=new Set(["invalid_origin","bridge_operation_forbidden","invalid_id","invalid_record","invalid_native_record","revision_conflict","record_exists","possible_duplicate","possible_duplicate_contact","historical_contact_exists","existing_contact","invalid_patch"]);
+const isPlain=x=>!!x&&typeof x==="object"&&!Array.isArray(x);
+const exact=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const HOST="https://feature-zoho-mail-readonly-o.caravelaamarela-site.pages.dev";
 const clean=x=>String(x??"").trim();
 const normal=x=>clean(x).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
@@ -38,28 +42,72 @@ export function parseQueue(values){
  }
  return rows;
 }
+// A broken cell or a repeated ID is isolated, not allowed to stop unrelated work.
+export function inspectQueue(values){
+ if(!Array.isArray(values)||!Array.isArray(values[0])||HEAD.some((h,i)=>values[0][i]!==h)||values.length>2001)throw Error("bridge_header_or_limit");
+ const counts=new Map();
+ for(const r of values.slice(1))if(Array.isArray(r)&&clean(r[0]))counts.set(clean(r[0]),(counts.get(clean(r[0]))||0)+1);
+ const rows=[],issues=[];
+ for(let i=1;i<values.length;i++){
+  const raw=values[i];
+  if(Array.isArray(raw)&&raw.every(x=>!clean(x)))continue;
+  const label="Linha "+(i+1)+" da fila";
+  if(Array.isArray(raw)&&counts.get(clean(raw[0]))>1){issues.push({title:label,reason:"bridge_duplicate_or_invalid_id"});continue}
+  try{const parsed=parseQueue([HEAD,raw]);rows.push(...parsed)}
+  catch(e){const allowed=new Set(["bridge_invalid_row","bridge_duplicate_or_invalid_id","bridge_invalid_envelope","bridge_invalid_json","bridge_invalid_record"]);
+   issues.push({title:label,reason:allowed.has(e?.message)?e.message:"bridge_invalid_row"})}
+ }
+ return {rows,issues};
+}
+function bookingOverlap(a,b){
+ const name=normal(a.contact_name)===normal(b.contact_name),artist=normal(a.artist)===normal(b.artist);
+ const year=x=>clean(x.booking_year)||clean(x.event_date).slice(0,4);
+ if(!name||!artist||!year(a)||year(a)!==year(b))return false;
+ // Different dated events are not conflated. The same day, or an undated
+ // negotiation in the same edition, is ambiguous until explicitly reconciled.
+ return !a.event_date||!b.event_date||a.event_date===b.event_date;
+}
 export function prepare(row,state){
  const k=row.k,r={...row.record},all=state[k]||[];
  const label=title(k,r);
  const result=(state,reason,record=null)=>({state,reason,title:label,record});
  const found=all.find(x=>x.id===r.id);
  if(row.op==="patch"){
-  if(!found||!r.revision||r.revision!==found.revision)return result("review","revision_or_record_missing");
+  if(!found)return result("review","revision_or_record_missing");
+  if(r.revision&&r.revision!==found.revision)return result("review","revision_or_record_missing");
   const permitted=k==="contacts"?["next_step","review_date","owner","network_goal","network_priority","network_role","network_beneficiary"]:
     k==="booking"?["next_step","due_date","owner"]:k==="agenda"?["owner"]:
     k==="opportunities"||k==="press_plans"?["next_step","review_date","owner"]:[];
-  const keys=Object.keys(r).filter(x=>!["id","revision"].includes(x));
+  const keys=Object.keys(r).filter(x=>!["id","revision","expected"].includes(x));
   if(!keys.length||keys.some(x=>!permitted.includes(x)))return result("review","sensitive_change_requires_human");
-  const next={...found,...r};
+  // A known previously submitted value can be used as an explicit precondition
+  // instead of guessing a revision. The native PATCH still checks the exact
+  // observed revision atomically. No change if a human already edited a field.
+  if(!r.revision){
+   if(!isPlain(r.expected)||Object.keys(r.expected).length!==keys.length||
+      keys.some(key=>!Object.prototype.hasOwnProperty.call(r.expected,key)||!exact(found[key],r.expected[key])))
+     return result("review","previous_value_changed");
+  }
+  if(keys.every(key=>exact(found[key],r[key])))return result("preserved","already_current");
+  const next={...found,...Object.fromEntries(keys.map(key=>[key,r[key]])),revision:found.revision};
   if(!validateNative(k,next))return result("review","invalid_patch");
   return result("apply","metadata_patch",next);
  }
  if(found)return result("preserved","record_exists");
- if(all.some(x=>identity(k,x)===identity(k,r)))return result("review","possible_duplicate");
+ const identical=all.filter(x=>identity(k,x)===identity(k,r));
+ if(identical.length>1)return result("review","possible_duplicate");
  delete r.revision;
  if(k==="contacts"){
-  const known=[...all,...(state.archive||[])];
-  if(known.some(x=>normal(x.name)===normal(r.name)||emails(x).some(e=>emails(r).includes(e))))return result("review","existing_contact");
+  const known=new Map([...(state.archive||[]),...all].map(x=>[x.id,x]));
+  if([...known.values()].some(x=>normal(x.name)===normal(r.name)||emails(x).some(e=>emails(r).includes(e)))){
+   // Exact existing records are preserved; never grant permission or create a
+   // parallel entity just to attach strategic metadata.
+   const old=identical[0];
+   if(old&&normal(old.name)===normal(r.name)&&exact(emails(old).sort(),emails(r).sort())&&
+      ["network_role","network_priority","network_beneficiary","network_goal","next_step","relationship"].every(key=>exact(old[key]??"",r[key]??"")))
+    return result("preserved","already_current");
+   return result("review","existing_contact");
+  }
   r.contact_policy="review";r.authorization_source="none";r.authorization_email="";r.authorization_reference="";
   r.origin_id="";r.canonical_id="";r.linked_producer_ids=[];
  }
@@ -67,7 +115,9 @@ export function prepare(row,state){
   const known=new Map([...(state.archive||[]),...(state.contacts||[])].map(x=>[x.id,x]));
   const addr=clean(r.contact_email).toLowerCase();
   const matches=[...known.values()].filter(x=>addr&&emails(x).includes(addr));
-  r.contact_id=matches.length===1&&normal(matches[0].name)===normal(r.contact_name)?matches[0].id:"";
+  const match=matches.length===1&&normal(matches[0].name)===normal(r.contact_name)?matches[0]:null;
+  r.contact_id=match&&!match.suppressed&&!match.control_blocked&&!match.control_blocked_possible&&!match.shared_email&&match.contact_policy!=="blocked"&&
+    (/^(festival|venue|promoter|press)_[a-f0-9]{22}$/.test(match.id)||UUID.test(match.id))?match.id:"";
   if(["confirmed","sent_verified"].includes(r.stage)){
    const original=r.stage;
    r.stage=original==="confirmed"?"reply_reported":"contact_reported";
@@ -79,19 +129,37 @@ export function prepare(row,state){
  if(k==="agenda"&&r.status!=="planned")return result("review","agenda_status_requires_human");
  if(k==="opportunities"&&r.availability==="open_verified")return result("review","open_call_requires_validation");
  if(k==="press_plans"&&r.status!=="planned")return result("review","press_status_requires_human");
- if(!validateNative(k,r))return result("review","invalid_native_record");
+ const validated=validateNative(k,r);
+ if(!validated)return result("review","invalid_native_record");
+ if(identical.length===1){
+  const existing=validateNative(k,identical[0]);
+  if(existing&&exact(existing,validated))return result("preserved","already_current");
+  // A previously reported booking already confirmed by a manager must not
+  // be downgraded or duplicated; retain the decision if evidence/identity agree.
+  if(k==="booking"&&existing&&existing.contact_name===validated.contact_name&&
+    existing.artist===validated.artist&&existing.subject===validated.subject&&
+    existing.event_date===validated.event_date&&existing.fee_amount===validated.fee_amount&&
+    existing.evidence_reference===validated.evidence_reference)return result("preserved","already_current");
+  return result("review","existing_record_differs");
+ }
+ if(k==="booking"&&all.some(x=>bookingOverlap(x,r)))return result("review","possible_booking_overlap");
  return result("apply","new_record",r);
 }
 export async function processBridge(env,values,{limit=4}={}){
- const db=env.ZOHO_DB,rows=parseQueue(values);
+ const db=env.ZOHO_DB,checked=inspectQueue(values),rows=checked.rows;
  const receipts=await db.prepare("SELECT key,value FROM control_state WHERE key LIKE 'bridge:receipt:%'").all();
- const done=new Map((receipts.results||[]).map(x=>[x.key.slice("bridge:receipt:".length),JSON.parse(x.value)]));
+ const stored=new Map((receipts.results||[]).map(x=>[x.key.slice("bridge:receipt:".length),x.value]));
+ const done=new Map([...stored].map(([key,value])=>[key,JSON.parse(value)]));
  const pending=[],conflicts=[];
  for(const row of rows){
   row.digest=await hash(row.raw);
   const old=done.get(row.id);
-  if(old){if(old.digest!==row.digest)conflicts.push({id:row.id,title:title(row.k,row.record),reason:"immutable_id_changed"});}
-  else pending.push(row);
+  if(old){
+   if(old.digest!==row.digest){conflicts.push({id:row.id,title:title(row.k,row.record),reason:"immutable_id_changed"});continue}
+   // One automatic recheck after a software upgrade. Never replay accepted
+   // writes or retry a substantive decision indefinitely.
+   if(old.outcome==="review"&&(old.version||1)<BRIDGE_VERSION&&RECHECK.has(old.reason))pending.push(row);
+  }else pending.push(row);
  }
  const state={};
  let created=0,patched=0,review=0,preserved=0;
@@ -116,15 +184,23 @@ export async function processBridge(env,values,{limit=4}={}){
      const list=state[row.k]||[];state[row.k]=[d.record,...list.filter(x=>x.id!==d.record.id)];
     }
    }
-   const receipt={digest:row.digest,outcome,reason,title:p.title,kind:row.k,record_id:row.record.id,at:Date.now()};
-   await db.prepare("INSERT OR IGNORE INTO control_state(key,value,changed_ms) VALUES(?,?,?)").bind("bridge:receipt:"+row.id,JSON.stringify(receipt),Date.now()).run();
+   const old=done.get(row.id);
+   const receipt={digest:row.digest,outcome,reason,title:p.title,kind:row.k,record_id:row.record.id,at:Date.now(),version:BRIDGE_VERSION,
+    ...(old?{previous:{outcome:old.outcome,reason:old.reason,at:old.at,version:old.version||1}}:{})};
+   const key="bridge:receipt:"+row.id;
+   if(old){
+    const changed=await db.prepare("UPDATE control_state SET value=?,changed_ms=? WHERE key=? AND value=?").bind(JSON.stringify(receipt),Date.now(),key,stored.get(row.id)).run();
+    if(Number(changed?.meta?.changes??changed?.changes??0)!==1)throw Error("bridge_storage_error");
+   }else await db.prepare("INSERT OR IGNORE INTO control_state(key,value,changed_ms) VALUES(?,?,?)").bind(key,JSON.stringify(receipt),Date.now()).run();
    done.set(row.id,receipt);outcomes.push(receipt);
    if(outcome==="created")created++;else if(outcome==="patched")patched++;else if(outcome==="review")review++;else preserved++;
   }
  }
- const activeReceipts=rows.map(x=>done.get(x.id)).filter(Boolean);
- const summary={rows:rows.length,pending:Math.max(0,pending.length-outcomes.length),created:activeReceipts.filter(x=>x.outcome==="created").length,patched:activeReceipts.filter(x=>x.outcome==="patched").length,preserved:activeReceipts.filter(x=>x.outcome==="preserved").length,review:activeReceipts.filter(x=>x.outcome==="review").length,conflicts:conflicts.length,
-  issues:[...conflicts,...activeReceipts.filter(x=>x.outcome==="review").map(x=>({title:x.title,reason:x.reason,kind:x.kind}))].slice(0,100),updated_ms:Date.now()};
+ const outstanding=new Set(pending.slice(outcomes.length).map(x=>x.id));
+ const conflicted=new Set(conflicts.map(x=>x.id));
+ const activeReceipts=rows.filter(x=>!outstanding.has(x.id)&&!conflicted.has(x.id)).map(x=>done.get(x.id)).filter(Boolean);
+ const summary={rows:rows.length+checked.issues.length,pending:Math.max(0,pending.length-outcomes.length),created:activeReceipts.filter(x=>x.outcome==="created").length,patched:activeReceipts.filter(x=>x.outcome==="patched").length,preserved:activeReceipts.filter(x=>x.outcome==="preserved").length,review:activeReceipts.filter(x=>x.outcome==="review").length+checked.issues.length,conflicts:conflicts.length,
+  issues:[...conflicts,...checked.issues,...activeReceipts.filter(x=>x.outcome==="review").map(x=>({title:x.title,reason:x.reason,kind:x.kind}))].slice(0,100),updated_ms:Date.now()};
  await db.prepare("INSERT INTO control_state(key,value,changed_ms) VALUES('bridge:last',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,changed_ms=excluded.changed_ms").bind(JSON.stringify(summary),Date.now()).run();
  return {summary,created,patched,review,preserved};
 }

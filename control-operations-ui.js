@@ -19,17 +19,42 @@
   card.className="cc-live-ops";card.id="cc-live-ops";
   card.innerHTML=
     '<div class="cc-live-heading"><div><h2>Estado operacional</h2>'+
-    '<p class="cc-lead">Atualizações e tarefas sugeridas a partir das fontes. Nenhum email é enviado automaticamente.</p></div>'+
-    '<button type="button" id="cc-ops-refresh" class="cc-neutral">Verificar agora</button></div>'+
+    '<p class="cc-lead">A atualização é automática. Só precisas de intervir nas decisões que exigem validação.</p></div>'+
+    '<button type="button" id="cc-ops-refresh" class="cc-neutral">Ver estado</button></div>'+
     '<div class="cc-ops-health" id="cc-ops-health" aria-live="polite"></div>'+
     '<p id="cc-ops-message" class="cc-ops-message" role="status">Aguardamos a leitura do estado.</p>'+
     '<div class="cc-live-heading cc-live-subheading"><h2>Para rever</h2>'+
     '<small id="cc-ops-tasks-caption">Sem atualização disponível</small></div>'+
     '<div class="cc-ops-tasks" id="cc-ops-tasks"></div>'+
-    '<p class="cc-ops-disclaimer">Estes são prazos indicados nas folhas, não contactos aprovados. Confirma o destinatário, o artista, as restrições e o último email antes de enviar.</p>';
+    '<p class="cc-ops-disclaimer">Nenhum email é enviado e nenhum compromisso comercial é aceite automaticamente.</p>';
   const stats=target.querySelector("#stats");
   target.insertBefore(card,stats||target.firstChild);
-  const labels={zoho:"Zoho Mail",sheets:"Google Sheets"};
+  const labels={zoho:"Email",sheets:"Atualização de registos"};
+  const reviewReasons={
+   existing_contact:"Já existe um contacto semelhante; conservar a ficha atual.",
+   existing_record_differs:"Já existe um registo com informação diferente; não foi substituído.",
+   possible_duplicate:"Possível duplicado; registo original preservado.",
+   possible_duplicate_contact:"Contacto semelhante já existe.",
+   historical_contact_exists:"Já consta do arquivo histórico.",
+   possible_booking_overlap:"Possível negociação da mesma edição; confirmar se é distinta.",
+   previous_value_changed:"A informação foi entretanto alterada; alteração não aplicada.",
+   revision_or_record_missing:"A versão atual do registo precisa de ser consultada.",
+   sensitive_change_requires_human:"Alteração comercial ou decisão que exige validação.",
+   agenda_status_requires_human:"Alteração do estado da agenda por confirmar.",
+   open_call_requires_validation:"Abertura da candidatura por verificar.",
+   press_status_requires_human:"Estado da campanha por confirmar.",
+   invalid_native_record:"Formato não aceite pelo CRM; revisão técnica.",
+   invalid_record:"Formato não aceite pelo CRM; revisão técnica.",
+   invalid_patch:"Alteração não aceite pelo CRM; revisão técnica.",
+   invalid_origin:"Pedido interno não aceite; revisão técnica.",
+   revision_conflict:"O registo mudou durante a atualização; dados preservados.",
+   immutable_id_changed:"Pedido já processado foi alterado; versão anterior preservada.",
+   bridge_duplicate_or_invalid_id:"Identificador repetido ou inválido na fila.",
+   bridge_invalid_record:"Registo da fila incompleto.",
+   bridge_invalid_envelope:"Campos obrigatórios da fila em falta.",
+   bridge_invalid_json:"Formato do pedido inválido."
+  };
+  let lastBridgeUpdate=0;
   const healthLabels={
     recent:"Atualizado",warning:"Erro recente",stale:"Desatualizado",
     failed:"Última tentativa falhou",never:"Ainda sem sincronização",
@@ -53,18 +78,15 @@
     const status=$("cc-home-zoho-status"),detail=$("cc-home-zoho-analysis");
     if(status){
       status.textContent=running?
-        "Atualização automática confirmada · "+fmt(health.last_automatic_success_ms):
+        "Correspondência atualizada automaticamente":
         health?.last_success_ms?
-          "Última leitura "+fmt(health.last_success_ms)+" · agendamento por confirmar ou desatualizado":
-          "Sem sincronização Zoho comprovada";
+          "Última atualização: "+fmt(health.last_success_ms):
+          "Atualização ainda por confirmar";
       status.classList.toggle("cc-zoho-current",!!running);
     }
     if(detail){
-      detail.textContent=interpreting?
-        "Conteúdo analisado automaticamente · "+analysis.classified+" mensagens interpretadas por regras (nem todas geram tarefas)":
-        !analysis.enabled?"Conteúdo: por ativar (só metadados)":
-        !analysis.schema_ready?"Conteúdo: migração 0005 pendente":
-        "Conteúdo: execução automática ainda não confirmada";
+      detail.textContent=interpreting?"As mensagens relevantes aparecem nas tarefas de correspondência.":
+        "Consulta as mensagens pendentes antes de tomar decisões.";
     }
     const holder=$("cc-ops-health");holder.replaceChildren();
     const sync=data.sync||[];
@@ -79,18 +101,52 @@
         (record.last_success_ms?" · "+fmt(record.last_success_ms):"");
       holder.append(info(labels[record.provider]||record.provider,value,record.freshness));
     }
-    if(data.bridge?.configured){const b=data.bridge.summary;holder.append(info("Ponte ChatGPT",b?b.created+" criados · "+b.patched+" atualizados · "+b.pending+" em fila · "+(b.review+b.conflicts)+" a validar":"A aguardar primeira execução",b&&b.review+b.conflicts?"warning":b?"recent":"warning"));}
-    const source=data.mode!=="historical_only"&&data.operational?.needs_source_review;
+    if(data.bridge?.configured){
+      const b=data.bridge.summary,auto=data.bridge.last_automatic_success_ms;
+      const proven=!!auto&&time-auto<=90*60000&&time-auto>=-60000;
+      holder.replaceChildren(info("Email",running?"Automático":"A verificar",running?"recent":"warning"),
+        info("Registos",proven?"Automático":b?"Ligação confirmada":"A iniciar",proven?"recent":"warning"),
+        info("Atualizações",b?(b.created+b.patched+b.preserved)+" tratadas · "+b.pending+" pendentes":"A aguardar leitura",b?"recent":"warning"));
+      if(b)holder.append(info("A validar",String(b.review+b.conflicts),b.review+b.conflicts?"warning":"recent"));
+      if(status&&b&&b.updated_ms!==lastBridgeUpdate){
+        const previous=lastBridgeUpdate;lastBridgeUpdate=b.updated_ms;
+        if(previous)window.dispatchEvent(new Event("caravela-control-bridge-updated"));
+      }
+    }
+    const source=!data.bridge?.configured&&data.mode!=="historical_only"&&data.operational?.needs_source_review;
     const mode=data.mode==="historical_only"?"Arquivo histórico preservado · gestão diária no Booking nativo":
       "Fonte AÇÕES capturada em "+fmt(data.sheet_last_capture_ms);
     $("cc-ops-message").textContent=(source?"Atenção: informação operacional por atualizar. ":"")+mode+
       ". Emails indexados: "+(data.mail_indexed?.incoming||0)+" recebidos e "+
       (data.mail_indexed?.outgoing||0)+" enviados. "+
       "Os índices de emails não confirmam respostas comerciais.";
+    if(data.bridge?.configured){
+      const b=data.bridge.summary,auto=data.bridge.last_automatic_success_ms;
+      $("cc-ops-message").textContent=b?
+        "Última atualização: "+fmt(b.updated_ms)+(auto?" · Última execução automática: "+fmt(auto):" · Execução automática ainda por confirmar.")+
+        (b.pending?" · Os pedidos pendentes são tratados nos próximos ciclos.":""):
+        "A ligação está configurada. Ainda não existe uma leitura comprovada.";
+    }
     $("cc-ops-message").classList.toggle("cc-ops-alert",!!source);
     const tasks=data.operational?.tasks||[];
     const area=$("cc-ops-tasks");area.replaceChildren();
     const caption=$("cc-ops-tasks-caption");
+    if(data.bridge?.configured){
+      const b=data.bridge.summary,issues=b?.issues||[];
+      caption.textContent=b?(b.review+b.conflicts)+" pedidos a validar":"Sem validação pendente comprovada";
+      if(!issues.length){const el=document.createElement("p");el.className="cc-notice";el.textContent=b?"Nenhuma exceção listada.":"A primeira execução ainda não foi confirmada.";area.append(el)}
+      for(const issue of issues){
+        const article=document.createElement("article");article.className="cc-ops-task";
+        const detail=document.createElement("div"),name=document.createElement("strong"),reason=document.createElement("p");
+        name.textContent=issue.title;reason.textContent=reviewReasons[issue.reason]||"Pedido não aplicado; dados anteriores preservados.";
+        detail.append(name,reason);
+        const view={contacts:"other-contacts",booking:"booking",agenda:"agenda",opportunities:"opportunities",press_plans:"press"}[issue.kind];
+        if(view){const open=document.createElement("button");open.type="button";open.className="cc-neutral";open.textContent="Ver registos";open.onclick=()=>window.CaravelaControlApp?.openView(view);article.append(detail,open)}
+        else article.append(detail);
+        area.append(article);
+      }
+      return;
+    }
     if(data.mode==="historical_only"){
       caption.textContent="Ações históricas consultáveis · gestão de tarefas no CRM nativo";
       const el=document.createElement("p");el.className="cc-notice";
@@ -168,6 +224,11 @@
   });
   // Reload current server snapshot while the user is actively viewing the page.
   document.addEventListener("visibilitychange",()=>{
-    if(!document.hidden&&!target.hidden)load();
+    if(!document.hidden&&(!target.hidden||!dashboard?.hidden))load();
   });
+  // This is a read of server state, not a synchronization request. The cron
+  // operates regardless of the browser. Refresh visible priorities only.
+  setInterval(()=>{
+    if(!document.hidden&&window.CaravelaControlSession?.authenticated&&(!target.hidden||!dashboard?.hidden))load();
+  },120000);
 })();

@@ -63,6 +63,10 @@ async function latestRun(db,provider){
   const runs=attempts.results||[];
   const success=runs.find(r=>r.status==="complete");
   const auto=runs.find(r=>r.status==="complete"&&triggerFrom(r.meta_json)==="cron");
+  const bridgeAuto=runs.find(r=>{
+    if(r.status!=="complete"||triggerFrom(r.meta_json)!=="cron")return false;
+    try{return JSON.parse(r.meta_json||"{}").bridge===true}catch{return false}
+  });
   const autoContent=runs.find(r=>{
     if(r.status!=="complete"||triggerFrom(r.meta_json)!=="cron")return false;
     try{const meta=JSON.parse(r.meta_json||"{}");return meta.analysis_enabled===true&&meta.analysis_failures===0}
@@ -79,6 +83,7 @@ async function latestRun(db,provider){
     last_status:runs[0]?.status||"never",
     last_success_ms:success?.completed_ms||null,
     last_automatic_success_ms:auto?.completed_ms||null,
+    last_automatic_bridge_success_ms:bridgeAuto?.completed_ms||null,
     last_new_records:success?.new_records??null,
     /* Only coded reasons. Never leak database or provider errors. */
     last_error:runs[0]?.status==="failed"?"sync_failed":null};
@@ -135,7 +140,7 @@ export async function operationalOverview(env,{showDetails=false,now=Date.now()}
       pending_inbox:Math.max(0,(msgCount.incoming||0)-(signalStats?.n||0)),
       last_review_signal_ms:signalStats?.last_ms||null},
     sync:statuses,
-    bridge:{configured:!!env.CONTROL_BRIDGE_SHEET_ID,summary:bridge},
+    bridge:{configured:!!env.CONTROL_BRIDGE_SHEET_ID,summary:bridge,last_automatic_success_ms:sheets.last_automatic_bridge_success_ms||null},
     automation:{
       configured:typeof env.CONTROL_CRON_TOKEN==="string"&&env.CONTROL_CRON_TOKEN.length>=43,
       observed:statuses.some(s=>s.last_automatic_success_ms!==null),

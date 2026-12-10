@@ -65,7 +65,7 @@ const panel=make("section",undefined,"panel");
 panel.append(make("h2","Importar atualização operacional"),make("p","Carrega um lote preparado para a Caravela. A pré-visualização não altera dados. Não substitui o arquivo nem altera registos existentes.","cc-lead"));
 const file=make("input");file.type="file";file.accept=".json,application/json";file.setAttribute("aria-label","Ficheiro de atualização operacional");
 const status=make("p","","status");status.setAttribute("role","status");
-const rows=make("div"),preview=make("button","Verificar lote","cc-neutral"),apply=make("button","Importar novos registos","cc-primary");
+const rows=make("div");rows.style.maxHeight="400px";rows.style.overflowY="auto";const preview=make("button","Verificar lote","cc-neutral"),apply=make("button","Importar novos registos","cc-primary");
 preview.type=apply.type="button";apply.disabled=true;
 const bar=make("div",undefined,"cc-actions");bar.append(preview,apply);
 panel.append(file,bar,status,rows);view.querySelector(".cc-panel-head")?.after(panel);
@@ -80,7 +80,7 @@ function render(items){
  rows.replaceChildren();
  const count=items.filter(x=>x.action==="create").length;
  status.textContent=count+" novos registos · "+(items.length-count)+" preservados/ignorados. Confirma a lista antes de importar.";
- for(const r of items){const line=make("p");line.append(make("strong",(r.action==="create"?"Criar: ":"Preservar: ")+r.title),make("small"," — "+r.reason));rows.append(line)}
+ for(const r of items){const line=make("p");line.append(make("strong",(r.action==="create"?"Criar: ":"Preservar: ")+r.title),make("small"," — "+r.reason));if(r.action==="create"){const x=r.record;line.append(make("small"," · "+[x.stage||x.network_role||x.kind,x.event_date||x.start_date,x.fee_amount==null?"":x.fee_amount+" €",x.next_step||""].filter(Boolean).join(" · ")))}rows.append(line)}
  apply.disabled=!count||busy;
 }
 file.onchange=()=>{generation++;bundle=null;current=null;apply.disabled=true;rows.replaceChildren();status.textContent="Ficheiro selecionado. Verifica o lote."};

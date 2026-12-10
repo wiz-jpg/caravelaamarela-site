@@ -21,7 +21,9 @@
   ["now","A contactar agora","booking","Ver Festivais e Venues"],
   ["opps","Candidaturas abertas","opportunities","Abrir Radar"],
   ["press","Imprensa a preparar","press","Abrir Imprensa"],
-  ["finance","Pagamentos a acompanhar","finance","Abrir Finanças"]
+  ["finance","Pagamentos a acompanhar","finance","Abrir Finanças"],
+  ["calendar","Próximos compromissos e revisões","agenda","Abrir Agenda"],
+  ["network","Rede estratégica","other-contacts","Abrir Rede"]
  ]){
   const card=mk("section",undefined,"cc-essential-card");
   const heading=mk("div",undefined,"cc-essential-card-head");
@@ -59,7 +61,7 @@
   const max=id==="press"?2:3;
   for(const v of values.slice(0,max))slot.list.append(item(...v));
   if(values.length>max){
-   const more=linkTo(id==="follow"||id==="waiting"||id==="now"?"booking":id==="press"?"press":id==="finance"?"finance":"opportunities",
+   const more=linkTo(id==="follow"||id==="waiting"||id==="now"?"booking":id==="press"?"press":id==="finance"?"finance":id==="calendar"?"agenda":id==="network"?"other-contacts":"opportunities",
     "Ver todos ("+(values.length-max)+" restantes)");
    more.classList.add("cc-essential-more");slot.list.append(more);
   }
@@ -85,8 +87,8 @@
   const t=window.CaravelaNativeTransport;if(!t)return;
   statusLine.textContent="A consultar o trabalho operacional…";
   try{
-   const [book,contacts,archive,opps,finance]=await Promise.all([
-    t.request("booking"),t.request("contacts"),t.request("archive"),t.request("opportunities"),t.request("finance").catch(()=>null)
+   const [book,contacts,archive,opps,finance,agenda]=await Promise.all([
+    t.request("booking"),t.request("contacts"),t.request("archive"),t.request("opportunities"),t.request("finance").catch(()=>null),t.request("agenda").catch(()=>null)
    ]);
    if(!book.ok||!contacts.ok||!opps.ok)throw Error("Dados operacionais indisponíveis");
    const [b,c,o]=await Promise.all([book.json(),contacts.json(),opps.json()]);
@@ -104,10 +106,10 @@
      .map(x=>[x.contact_name+" · "+x.artist,
       (x.due_date?"Rever "+x.due_date:"Prazo por definir")+" · "+(x.next_step||"Verificar resposta"),"booking",null,x]);
    fill("follow",follow,"Sem follow-ups com prazo vencido ou para hoje.");
-   const waiting=live.filter(x=>x.stage==="sent_verified"&&(!x.due_date||x.due_date>stamp))
+   const waiting=live.filter(x=>["sent_verified","contact_reported"].includes(x.stage)&&(!x.due_date||x.due_date>stamp))
      .sort((a,b)=>(a.due_date||"9999").localeCompare(b.due_date||"9999"))
-     .map(x=>[x.contact_name+" · "+x.artist,x.due_date?"Rever "+x.due_date:"Sem prazo definido","booking",null,x]);
-   fill("waiting",waiting,"Nenhuma proposta com envio verificado à espera de resposta.");
+     .map(x=>[x.contact_name+" · "+x.artist,(x.stage==="contact_reported"?"Envio por validar · ":"")+(x.due_date?"Rever "+x.due_date:"Sem prazo definido")+" · "+(x.next_step||"Aguardar"),"booking",null,x]);
+   fill("waiting",waiting,"Nenhuma proposta enviada ou reportada à espera de resposta.");
    if(finance?.ok){
     const money=await finance.json();
     const due=(money.records||[]).filter(x=>x.status==="due"&&(!x.due_date||x.due_date<=stamp))
@@ -115,6 +117,19 @@
       .map(x=>[x.title,(x.type==="income"?"A receber ":"A pagar ")+new Intl.NumberFormat("pt-PT",{style:"currency",currency:"EUR"}).format(x.amount)+(x.due_date?" · "+x.due_date:" · sem prazo"),"finance"]);
     fill("finance",due,"Sem movimentos a receber ou pagar com prazo vencido ou por definir.");
    }else fill("finance",[],"Não foi possível consultar os movimentos financeiros.");
+   if(agenda?.ok){
+    const cal=await agenda.json();
+    const horizon=new Date(stamp+"T00:00:00Z");horizon.setUTCDate(horizon.getUTCDate()+7);
+    const until=horizon.toISOString().slice(0,10);
+    const upcoming=(cal.records||[]).filter(x=>x.status==="planned"&&x.kind!=="unavailable"&&x.start_date<=until&&(x.kind==="deadline"||x.end_date>=stamp))
+      .sort((a,b)=>a.start_date.localeCompare(b.start_date))
+      .map(x=>[x.title+" · "+x.artist,x.start_date+(x.notes?" · "+x.notes.split("Gmail:")[0].slice(0,160):""),"agenda"]);
+    fill("calendar",upcoming,"Sem compromissos próximos ou revisões vencidas registados.");
+   }else fill("calendar",[],"Agenda indisponível.");
+   const partners=(c.records||[]).filter(x=>x.network_priority==="high"&&["artist_exchange","international_agency","strategic_partner"].includes(x.network_role))
+    .sort((a,b)=>String(a.name).localeCompare(String(b.name),"pt-PT"))
+    .map(x=>[x.name,x.next_step||x.network_goal||"Acompanhar oportunidade","other-contacts"]);
+   fill("network",partners,"Sem parceiros de prioridade alta classificados.");
    const board=window.CaravelaBookingBoard?.classify({
     bookings:live,contacts:contactsAll,actions:arc.actions||[],year:Number(stamp.slice(0,4))+(stamp.slice(5,7)>="10"?1:0),today:stamp
    });
@@ -131,7 +146,7 @@
   }catch(e){statusLine.textContent="Não foi possível atualizar as prioridades: "+e.message}
  }
  window.addEventListener("caravela-control-press-context",e=>{presses=e.detail||[];pressSection()});
- for(const ev of ["caravela-control-token-ready","caravela-control-authenticated","caravela-control-booking-updated","caravela-control-contacts-updated"])
+ for(const ev of ["caravela-control-token-ready","caravela-control-authenticated","caravela-control-booking-updated","caravela-control-contacts-updated","caravela-control-agenda-updated"])
   window.addEventListener(ev,()=>void load());
  window.addEventListener("caravela-control-view-opened",e=>{if(e.detail?.view==="dashboard")void load()});
  window.addEventListener("caravela-control-signed-out",()=>{for(const id of Object.keys(slots))fill(id,[],"Inicia sessão");statusLine.textContent="Sessão terminada"});

@@ -1,5 +1,5 @@
 import { syncZohoMail } from "./control-sync-zoho.js";
-import { syncGoogleSheets } from "./control-sync-sheets.js";
+import { syncGoogleSheets, sheetsDiagnostic } from "./control-sync-sheets.js";
 import { handleControlAuth, sessionUser, roleAllows } from "./control-auth.js";
 import { handlePartnerships } from "./control-partnerships.js";
 import { operationalOverview } from "./control-operations.js";
@@ -204,7 +204,7 @@ export async function handleControl(request,env,url,zohoReader) {
          (!env.CONTROL_BRIDGE_SHEET_ID&&(!env.CONTROL_ACTIONS_SHEET_ID||!env.CONTROL_ARTISTS_SHEET_ID)))
         return reject("sheets_credentials_required",409);
       try{return respond(await syncGoogleSheets(env,{trigger:cron?"cron":"manual"}));}
-      catch{return reject("sheets_sync_failed",502);}
+      catch(error){return respond({ok:false,error:"sheets_sync_failed",diagnostic:sheetsDiagnostic(error)},502);}
     }
     if(route==="zoho/sync"){
       // Cron bearer never reaches Zoho: create a request with the existing

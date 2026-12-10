@@ -132,8 +132,17 @@ export async function readBridge(env,token,fetcher=fetch){
  const id=env.CONTROL_BRIDGE_SHEET_ID;
  if(typeof id!=="string"||!/^[A-Za-z0-9_-]{25,125}$/.test(id))throw Error("bridge_configuration_invalid");
  const url="https://sheets.googleapis.com/v4/spreadsheets/"+id+"/values/"+encodeURIComponent("QUEUE!A:F")+"?valueRenderOption=UNFORMATTED_VALUE";
- const res=await fetcher(url,{headers:{Authorization:"Bearer "+token,Accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)});
- if(!res.ok)throw Error("bridge_google_read_failed");
+ const res=await fetcher(url,{headers:{Authorization:"Bearer "+token,Accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)}).catch(()=>{throw Error("bridge_google_transport")});
+ if(!res.ok){
+   let body=null;try{body=await res.json()}catch{}
+   const reasons=[...(body?.error?.details||[]),...(body?.error?.errors||[])].map(x=>x.reason);
+   if(reasons.includes("SERVICE_DISABLED")||reasons.includes("accessNotConfigured"))throw Error("bridge_google_api_disabled");
+   if(res.status===403||res.status===401)throw Error("bridge_google_permission_denied");
+   if(res.status===404)throw Error("bridge_google_sheet_not_found");
+   if(res.status===400)throw Error("bridge_google_range_invalid");
+   if(res.status===429)throw Error("bridge_google_quota");
+   throw Error("bridge_google_read_failed");
+ }
  const raw=await res.text();if(raw.length>1600000)throw Error("bridge_size_limit");
  return processBridge(env,JSON.parse(raw).values);
 }

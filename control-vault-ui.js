@@ -51,7 +51,7 @@
     if(response.status===503)throw Error("A migração do cofre ainda não foi aplicada ao D1 Preview.");
     if(!response.ok){
       const detail=await response.json().catch(()=>({}));
-      throw Error("Operação interrompida ("+(detail.error||response.status)+"). Nenhum dado anterior foi apagado.");
+      throw Error("Operação interrompida ("+(detail.error||response.status)+(detail.diagnostic?" · "+detail.diagnostic:"")+"). Nenhum dado anterior foi apagado.");
     }
     return response;
   }

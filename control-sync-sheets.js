@@ -14,6 +14,11 @@ function importedKey(pem){
   const body=pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s+/g,"");
   return Uint8Array.from(atob(body),c=>c.charCodeAt(0));
 }
+export function sheetsDiagnostic(error){
+  const code=String(error?.message||"");
+  const allowed=new Set(["google_account_not_configured","google_private_key_invalid","google_auth_failed","google_auth_transport","google_sheet_read_failed","google_sheet_invalid_response","google_sources_not_configured","google_sheet_exceeds_limit","google_sheet_exceeds_storage_limit","sheets_sync_in_progress","bridge_configuration_invalid","bridge_google_read_failed","bridge_google_api_disabled","bridge_google_permission_denied","bridge_google_sheet_not_found","bridge_google_range_invalid","bridge_google_quota","bridge_google_transport","bridge_size_limit","bridge_header_or_limit","bridge_invalid_row","bridge_duplicate_or_invalid_id","bridge_invalid_envelope","bridge_invalid_json","bridge_invalid_record","bridge_archive_unavailable","bridge_native_unavailable","bridge_native_write_failed","bridge_storage_error"]);
+  return allowed.has(code)?code:"sheets_storage_or_runtime_error";
+}
 async function serviceAccountAccess(env){
   let account;
   try{account=JSON.parse(env.CONTROL_GOOGLE_SERVICE_ACCOUNT_JSON||"");}catch{throw Error("google_account_not_configured");}
@@ -26,14 +31,17 @@ async function serviceAccountAccess(env){
   const claims=asBase64Url(JSON.stringify({iss:account.client_email,scope:SCOPE,
     aud:TOKEN_URL,iat:now,exp:now+3300}));
   const value=header+"."+claims;
-  const key=await crypto.subtle.importKey("pkcs8",importedKey(account.private_key),
-    {name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
-  const signature=asBase64Url(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,encoder.encode(value)));
+  let signature;
+  try{
+    const key=await crypto.subtle.importKey("pkcs8",importedKey(account.private_key),
+      {name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
+    signature=asBase64Url(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,encoder.encode(value)));
+  }catch{throw Error("google_private_key_invalid");}
   const response=await fetch(TOKEN_URL,{method:"POST",redirect:"error",
     signal:AbortSignal.timeout(15000),
     headers:{"Content-Type":"application/x-www-form-urlencoded","Accept":"application/json"},
     body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion:value+"."+signature})});
+      assertion:value+"."+signature})}).catch(()=>{throw Error("google_auth_transport")});
   if(!response.ok)throw Error("google_auth_failed");
   const body=await response.json();
   if(typeof body.access_token!=="string"||!body.access_token)throw Error("google_auth_failed");
@@ -140,7 +148,7 @@ export async function syncGoogleSheets(env,{trigger="manual"}={}){
       "new_records,examined_records,reason,meta_json) "+
       "VALUES(?,'sheets',?,?,'failed',0,?,'provider_or_storage_error',?)"
     ).bind(runId,started,Date.now(),sources.length,
-      JSON.stringify({trigger:trigger==="cron"?"cron":"manual"})).run().catch(()=>{});
+      JSON.stringify({trigger:trigger==="cron"?"cron":"manual",diagnostic:sheetsDiagnostic(error)})).run().catch(()=>{});
     throw error;
   }finally{
     await unlockSheets(db,runId).catch(()=>{});

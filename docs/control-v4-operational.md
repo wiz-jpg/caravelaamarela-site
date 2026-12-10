@@ -19,3 +19,10 @@ Branch feature/control-v4-operational, based on the private Preview branch. Do n
 2. On original protected Preview only after review, compare task counts, open both queues, confirm real examples by reading original Zoho conversation; do not close tasks automatically.
 3. Check keyboard navigation, small screen, agenda filters and warnings, active booking edits and previous modules. Compare records before/after; confirm no writes on page load.
 4. Roll back using a revert commit if regressions occur; retain immutable events and backups.
+
+## Second increment
+- Grouped outgoing metadata once per queue query, avoiding a repeated scan for every task. Exact recipient and nonempty thread still required.
+- Native agenda with dated commitments, inclusive unavailability ranges, optional named person, status and optimistic revisions. No schema migration: append-only crm_agenda_v1 events. Agenda and partnership events included in private native export. Same-day and overlapping blocked dates are warnings, not automated refusals.
+- Explicit network role, project beneficiary, priority and goal for artist/partner contacts; no bulk classification or permission changes.
+- Collapsible advanced booking/contact fields; existing values preserved. Dashboard now separates verified sent proposals awaiting reply from due actions and reads recorded finance movements.
+- No live data reconciled or entered by this commit; confirm real dates and partners in authenticated Preview. Automated R2 backup of native events and external opportunity verification remain separate work.

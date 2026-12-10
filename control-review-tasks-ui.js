@@ -80,18 +80,16 @@
  // Keep urgent Zoho work visible above the contact directory. Other
  // reconciliation tools live in collapsed drawers further down the page.
  contacts.querySelector(".cc-panel-head")?.after(panel);
- let loading=false,lastData=null,page=0,reloadRequested=false,sessionVersion=0;
+ let loading=false,lastData=null,page=0,reloadRequested=false,sessionVersion=0,focusTaskId="";
  const priorityName=x=>["needs_reply","possible_confirmation"].includes(x)?"Rever primeiro":"Rever";
  const association=x=>x.association==="unique_candidate"?"Ficha candidata por email exato":
   x.association==="shared_email"?"Email partilhado: escolher entidade manualmente":
   x.association==="restricted"?"Contacto com restrições — não contactar automaticamente":
   "Identidade por confirmar";
  async function openTask(task){
-  filter.value="all";search.value="";scopeSelect.value="active";page=0;
+  filter.value="all";search.value="";scopeSelect.value="active";page=0;focusTaskId=task.message_id;
   window.CaravelaControlApp?.openView("contacts");
-  await load();
-  const row=[...items.children].find(x=>x.dataset?.messageId===task.message_id);
-  row?.scrollIntoView({behavior:"smooth",block:"center"});
+  void load();
  }
  async function decide(task,status){
   const verb=status==="reviewed"?"Concluir a revisão":"Descartar este sinal";
@@ -333,7 +331,7 @@
   }
   if(count>preview.length)homePreviews.append(make("small","+"+(count-preview.length)+" mensagens por rever; classificações automáticas, não confirmações"));
  }
- function render(data){lastData=data;if(data.scope==="active"&&data.page===0)renderHome(data);drawQueue()}
+ function render(data){lastData=data;if(data.scope==="active"&&data.page===0)renderHome(data);drawQueue();if(focusTaskId){const row=[...items.children].find(x=>x.dataset?.messageId===focusTaskId);if(row){focusTaskId="";row.scrollIntoView({behavior:"smooth",block:"center"})}}}
  async function load(){
   if(loading){reloadRequested=true;return}
   const transport=window.CaravelaMailReviewTasks;
@@ -362,7 +360,7 @@
     if(version!==sessionVersion)return;
     homeCount.textContent="Fila temporariamente indisponível";
     info.textContent="Não foi possível consultar as tarefas: "+err.message;
-  }finally{loading=false;refresh.disabled=false;if(lastData)drawQueue();if(reloadRequested){reloadRequested=false;if(version===sessionVersion)void load()}}
+  }finally{loading=false;refresh.disabled=false;if(lastData)drawQueue();if(reloadRequested){reloadRequested=false;void load()}}
  }
  window.addEventListener("caravela-control-view-opened",e=>{
   if(["dashboard","contacts"].includes(e.detail?.view))void load();
@@ -370,7 +368,7 @@
  window.addEventListener("caravela-control-authenticated",()=>void load());
  window.addEventListener("caravela-control-token-ready",()=>void load());
  window.addEventListener("caravela-control-signed-out",()=>{
-  sessionVersion++;reloadRequested=false;lastData=null;page=0;scopeSelect.value="active";homeCount.textContent="Sessão terminada";
+  sessionVersion++;reloadRequested=false;focusTaskId="";lastData=null;page=0;scopeSelect.value="active";homeCount.textContent="Sessão terminada";
   homePreviews.replaceChildren();items.replaceChildren();
   info.textContent="Inicia sessão para consultar as tarefas.";
  });

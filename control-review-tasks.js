@@ -88,23 +88,26 @@ async function linkedContacts(env,rows,url){
 /* Read-only classification. A later sent message to the exact sender in the
  * same nonempty thread is evidence of a reply, not of a resolved agreement.
  * Confirmations and declines always stay visible until human review. */
-const QUEUE_CTE = `WITH queue AS (
+const QUEUE_CTE = `WITH outgoing AS (
+ SELECT h.thread_id,lower(trim(r.value)) AS recipient,MAX(h.received_ms) AS last_sent_ms
+ FROM control_mail_headers h
+ JOIN json_each(CASE WHEN json_valid(h.to_json) THEN
+   CASE WHEN json_type(h.to_json)='array' THEN h.to_json ELSE '[]' END ELSE '[]' END) r
+ WHERE h.mailbox=? AND h.folder_kind='outgoing' AND h.received_ms IS NOT NULL
+ AND h.thread_id IS NOT NULL AND trim(h.thread_id)<>'' AND h.thread_id<>'0'
+ AND r.type='text'
+ GROUP BY h.thread_id,lower(trim(r.value))
+), queue AS (
  SELECT t.message_id,t.status,t.revision,t.created_ms,s.external_email,s.thread_id,
  s.message_ms,s.topic,s.signal,s.confidence,s.reason_code,
  CASE WHEN t.status='pending' AND s.signal IN ('needs_reply','interest')
    AND s.message_ms IS NOT NULL AND s.external_email IS NOT NULL
    AND s.thread_id IS NOT NULL AND trim(s.thread_id)<>'' AND s.thread_id<>'0'
-   AND EXISTS (
-     SELECT 1 FROM control_mail_headers h
-     WHERE h.mailbox=t.mailbox AND h.folder_kind='outgoing'
-       AND h.thread_id=s.thread_id AND h.received_ms>s.message_ms
-       AND EXISTS (
-         SELECT 1 FROM json_each(CASE WHEN json_valid(h.to_json) THEN h.to_json ELSE '[]' END) r
-         WHERE r.type='text' AND lower(trim(r.value))=lower(trim(s.external_email))
-       )
-   ) THEN 'responded' ELSE 'active' END AS queue_state
+   AND o.last_sent_ms>s.message_ms
+ THEN 'responded' ELSE 'active' END AS queue_state
  FROM control_review_tasks t JOIN control_mail_signals s
  ON s.mailbox=t.mailbox AND s.folder_kind=t.folder_kind AND s.message_id=t.message_id
+ LEFT JOIN outgoing o ON o.thread_id=s.thread_id AND o.recipient=lower(trim(s.external_email))
  WHERE t.mailbox=? AND t.folder_kind='incoming'
 )`;
 
@@ -120,12 +123,12 @@ export async function handleMailReviewTasks(request,env,url,{actor=""}={}){
       const page=Number.isSafeInteger(rawPage)?Math.max(0,Math.min(10000,rawPage)):0;
       const pageSize=80;
       const [counts,items]=await Promise.all([
-        db.prepare(QUEUE_CTE+" SELECT status,queue_state,COUNT(*) AS n FROM queue GROUP BY status,queue_state").bind(MAILBOX).all(),
+        db.prepare(QUEUE_CTE+" SELECT status,queue_state,COUNT(*) AS n FROM queue GROUP BY status,queue_state").bind(MAILBOX,MAILBOX).all(),
         db.prepare(QUEUE_CTE+
           " SELECT * FROM queue WHERE status='pending' AND queue_state=? "+
           "ORDER BY CASE signal WHEN 'possible_confirmation' THEN 0 WHEN 'needs_reply' THEN 1 "+
           "WHEN 'interest' THEN 2 ELSE 3 END,COALESCE(message_ms,created_ms) DESC,message_id DESC LIMIT ? OFFSET ?"
-        ).bind(MAILBOX,scope,pageSize,page*pageSize).all()
+        ).bind(MAILBOX,MAILBOX,scope,pageSize,page*pageSize).all()
       ]);
       const rows=items.results||[],matches=await linkedContacts(env,rows,url);
       const summary={pending:0,responded:0,reviewed:0,dismissed:0};

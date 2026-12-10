@@ -11,6 +11,7 @@ const CONTACT_FIELDS=[
   ["city","Localidade","text"],["region","Região / distrito","text"],["country","País","text"],["emails","Emails (separados por vírgulas)","text"],
   ["contact_policy","Política de contacto","select",true],
   ["relationship","Relação comercial","select"],
+  ["network_role","Papel na nossa rede","select"],["network_beneficiary","Projeto beneficiário","select"],["network_priority","Prioridade estratégica","select"],["network_goal","Objetivo da relação","textarea"],
   ["authorization_source","Evidência da autorização operacional","select"],
   ["authorization_email","Endereço da conversa (se comprovado)","email"],
   ["authorization_reference","Identificador da conversa Zoho (se comprovado)","text"],
@@ -59,6 +60,9 @@ const choices={
  advance_status:{unknown:"Por verificar",planned:"Em preparação",ready:"Pronto / validado pela equipa",not_applicable:"Não aplicável"},
  contact_policy:{review:"Rever antes de contactar",allowed:"Contacto autorizado",blocked:"Não contactar"},
  relationship:{unknown:"Por classificar",partner:"Parceria existente",target:"Queremos colaborar",in_discussion:"Em conversa",former:"Parceria anterior",not_applicable:"Não aplicável"},
+ network_role:{unclassified:"Por classificar",artist_exchange:"Intercâmbio artístico",independent_artist:"Rede de artistas independentes",international_agency:"Agência internacional",strategic_partner:"Parceiro estratégico",creative_client:"Potencial cliente criativo",supplier:"Fornecedor"},
+ network_beneficiary:{unknown:"Por definir",wildchains:"WILDCHAINS",devil:"Devil of a Woman",both:"Ambos",agency:"Caravela Amarela"},
+ network_priority:{medium:"Normal",high:"Alta",low:"Baixa"},
  authorization_source:{none:"Sem prova confirmada",zoho_thread:"Conversa Zoho de ida e volta — verificar no servidor"},
  stage:{research:"Por avaliar",draft:"Proposta por preparar",contact_reported:"Contacto referido (não verificado)",
    sent_verified:"Envio verificado",reply_reported:"Resposta referida",negotiating:"Em negociação",
@@ -566,6 +570,8 @@ function render(kind){
     if(kinds.length)hint(contactMore,"Canais registados",kinds.join(" / "));
    }
    if(r.relationship&&r.relationship!=="unknown")hint(contactMore,"Relação",choices.relationship[r.relationship]);
+   if(r.network_role&&r.network_role!=="unclassified")hint(contactMore,"Rede",choices.network_role[r.network_role]);
+   if(r.network_goal)hint(contactMore,"Objetivo",r.network_goal);
    hint(contactMore,"Próximo passo",r.next_step);
    hint(contactMore,"Rever",r.review_date);
    if(r.historical)hint(contactMore,"Origem","Arquivo original — registo separado de alterações");
@@ -781,7 +787,7 @@ function editorField(parent,kind,def,current){
  else if(key==="contact_window_start"||key==="contact_window_end")
    field.value=displayWindowDate(current[key]);
  else field.value=current[key]??({
-   kind:"venue",contact_policy:"review",authorization_source:"none",contact_window_basis:"unknown",contact_window_target:"unknown",stage:"research",priority:"medium",evidence_type:"none",press_status:"unknown"
+   kind:"venue",contact_policy:"review",authorization_source:"none",contact_window_basis:"unknown",contact_window_target:"unknown",stage:"research",priority:"medium",network_role:"unclassified",network_beneficiary:"unknown",network_priority:"medium",evidence_type:"none",press_status:"unknown"
  }[key]||"");
  box.append(field);parent.append(box);return field;
 }
@@ -997,6 +1003,10 @@ function edit(kind,entry={}){
     if(contactType.value!=="other")subtype.value="unknown";
    };
    contactType.addEventListener("change",update);update();
+   const networkFields=["network_role","network_beneficiary","network_priority","network_goal"];
+   const networkDefaults=["unclassified","unknown","medium",""];
+   const updateNetwork=()=>{const show=["other","partnership"].includes(contactType.value);networkFields.forEach((key,i)=>{const input=grid.querySelector(`[name="${key}"]`);if(input){input.closest("label").hidden=!show;if(!show)input.value=networkDefaults[i]}})};
+   contactType.addEventListener("change",updateNetwork);updateNetwork();
   }
   const basis=grid.querySelector('[name="contact_window_basis"]');
   if(basis&&!basis.value)basis.value="unknown";
@@ -1075,6 +1085,19 @@ function edit(kind,entry={}){
    grid.append(make("p","Opcional: podes escolher explicitamente uma revisão em 7 dias após contacto comprovado. Não inventamos prazos ao abrir a ficha.","cc-lead"));
   }
  }
+ // Collapse optional technical fields, not required inputs or existing values.
+ const essentials=new Set(kind==="booking"?["contact_name","contact_id","artist","subject","stage","event_date","fee_amount","owner","next_step","due_date","evidence_type","evidence_reference","notes"]:
+ ["name","kind","contact_subtype","city","country","emails","contact_policy","relationship","network_role","network_beneficiary","network_priority","network_goal","owner","next_step","review_date","notes"]);
+ const advanced=make("details",undefined,"cc-v4-form-advanced");
+ advanced.append(make("summary",kind==="booking"?"Condições, comissões e detalhes técnicos":"Dados e regras de contacto avançados"));
+ const moreFields=make("div",undefined,"cc-field-grid");
+ for(const label of [...grid.querySelectorAll(":scope > label")]){
+  const field=label.querySelector("[name]");
+  if(field&&!field.required&&!essentials.has(field.name))moreFields.append(label);
+ }
+ advanced.append(moreFields);
+ grid.append(advanced);
+ form.addEventListener("invalid",e=>{if(advanced.contains(e.target))advanced.open=true},true);
  form.append(title,help,grid);
  const relationshipData=kind==="contacts"?contactRelationships(form,entry):null;
  const actions=make("div",undefined,"cc-actions");

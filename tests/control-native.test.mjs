@@ -494,3 +494,29 @@ test("deleted manual contact stays absent from all active native reads but is re
  assert.ok(events.events.some(e=>e.operation==="crm_contact_v1"&&
   e.decision==="removed"&&e.entity_id==="crm-contact:"+a.id));
 });
+
+test("agenda records support inclusive ranges, revisions, safe retries and private export",async()=>{
+ const record={id:crypto.randomUUID(),title:"Unavailable example",artist:"Ambos",kind:"unavailable",start_date:"2027-06-18",end_date:"2027-06-19",status:"planned",person:"Example musician"};
+ assert.equal(validateNative("agenda",{...record,end_date:"2027-06-17"}),null);
+ assert.equal(validateNative("agenda",{...record,artist:"Caravela Amarela"}),null);
+ assert.equal((await req("agenda","POST",record,{csrf:false})).status,403);
+ assert.equal((await req("agenda","GET",null,{origin:"https://caravelaamarela.com"})).status,404);
+ env.CONTROL_CRON_TOKEN="cron-"+"y".repeat(48);
+ assert.equal((await req("agenda","GET",null,{token:env.CONTROL_CRON_TOKEN})).status,401);
+ const first=await req("agenda","POST",record);assert.equal(first.status,201);
+ const saved=(await first.json()).record;
+ const retry=await req("agenda","POST",record);assert.equal(retry.status,200);assert.equal((await retry.json()).already_applied,true);
+ const cancel=await req("agenda","PATCH",{...saved,status:"cancelled"});assert.equal(cancel.status,200);
+ assert.equal((await req("agenda","PATCH",{...saved,status:"completed"})).status,409);
+ assert.equal((await req("agenda","DELETE",{id:saved.id,revision:saved.revision})).status,405);
+ const listed=await (await req("agenda")).json();assert.equal(listed.records[0].status,"cancelled");
+ const exported=await (await req("export")).json();assert.equal(exported.events.filter(x=>x.operation==="crm_agenda_v1").length,2);
+});
+test("strategic role is explicit, stored independently of contact permission and retains origin",async()=>{
+ const sample=contact({name:"Example artist",kind:"other",contact_subtype:"artist",network_role:"artist_exchange",network_beneficiary:"both",network_goal:"Exchange shows",network_priority:"high"});
+ assert.equal(validateNative("contacts",{...sample,kind:"festival"}),null);
+ assert.equal(validateNative("contacts",{...sample,network_role:"guess"}),null);
+ const created=await req("contacts","POST",sample);assert.equal(created.status,201);
+ const row=(await created.json()).record;assert.equal(row.network_role,"artist_exchange");assert.equal(row.network_goal,"Exchange shows");assert.equal(row.contact_policy,"review");
+ const saved=await (await req("contacts")).json();assert.equal(saved.records[0].network_priority,"high");
+});

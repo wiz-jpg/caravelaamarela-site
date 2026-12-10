@@ -44,3 +44,11 @@
 #control-app .cc-agenda-row{grid-template-columns:75px minmax(0,1fr);padding:12px;gap:10px}
 #control-app .cc-agenda-row>button{grid-column:2;justify-self:start}
 }
+
+#control-app .cc-v4-form-advanced{grid-column:1/-1;border:1px solid var(--cc-line);border-radius:8px;padding:12px;margin:6px 0}
+#control-app .cc-v4-form-advanced>summary{cursor:pointer;font-weight:650;color:var(--cc-muted);font-size:13px}
+#control-app .cc-v4-form-advanced[open]>summary{margin-bottom:10px;color:var(--cc-text)}
+#control-app .cc-agenda-editor{background:var(--cc-panel);border:1px solid var(--cc-line);border-radius:10px;padding:18px;margin:0 0 18px}
+#control-app .cc-agenda-editor h3{margin:0 0 12px}
+#control-app .cc-agenda-editor input,#control-app .cc-agenda-editor textarea{width:100%;background:#151618;color:var(--cc-text);border:1px solid var(--cc-line);border-radius:8px;padding:10px;font:inherit}
+#control-app .cc-agenda-row time{overflow-wrap:anywhere}

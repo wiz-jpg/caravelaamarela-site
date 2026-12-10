@@ -71,7 +71,7 @@
   };
   // Private human-review queue; no send, mail-body access or booking mutation.
   window.CaravelaMailReviewTasks={
-    list(){return api("mail/review-tasks",{method:"GET"});},
+    list(scope="active",page=0){return api("mail/review-tasks?"+new URLSearchParams({scope:scope==="responded"?"responded":"active",page:String(Math.max(0,Math.trunc(page)||0))}),{method:"GET"});},
     resolveBooking(message_id,task_revision,booking_method,record){
       return api("mail/resolve-booking",{
         method:"POST",headers:{"Content-Type":"application/json","X-Caravela-Request":"1"},

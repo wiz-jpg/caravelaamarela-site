@@ -1,0 +1,46 @@
+/* Caravela Control v4 — private workspace only. Keep old selectors and controls. */
+:root{--cc-bg:#111214;--cc-sidebar:#151618;--cc-panel:#1a1b1e;--cc-card:#202124;--cc-line:#343538;--cc-text:#f2f2f3;--cc-muted:#b2b4ba;--cc-yellow:#e9c462;--cc-radius:10px}
+#control-app{font-size:15px}
+#control-app .cc-sidebar{overflow-y:auto;gap:18px}
+#control-app .cc-nav button,#control-app .cc-nav-more>summary,#control-app .cc-nav-admin>summary{font-size:14px;color:#c4c6cc;border-radius:8px;padding:10px}
+#control-app .cc-nav button[aria-current=page]{background:#302b20;border-color:#51472f;color:var(--cc-yellow)}
+#control-app .cc-nav button:hover,#control-app .cc-nav-more>summary:hover,#control-app .cc-nav-admin>summary:hover{background:#242529;color:#fff}
+#control-app .cc-nav-more[open],#control-app .cc-nav-admin[open]{background:#1b1c1f}
+#control-app .cc-topbar{margin-bottom:20px;padding-bottom:18px}
+#control-app .cc-view .cc-lead{font-size:14px;line-height:1.55;color:var(--cc-muted)}
+#control-app .cc-essential-home{background:transparent;border:0;padding:0;margin:0 0 24px}
+#control-app .cc-essential-home>h2{font-size:22px;letter-spacing:-.03em}
+#control-app .cc-essential-grid{gap:16px;margin:18px 0}
+#control-app .cc-essential-card,#control-app .cc-review-tasks-home,#control-app .cc-home-everything{background:var(--cc-panel);border:1px solid var(--cc-line);border-radius:10px;padding:18px}
+#control-app .cc-essential-card h3,#control-app .cc-review-tasks-home-header strong{font-size:16px;color:var(--cc-text)}
+#control-app .cc-essential-card .cc-lead{margin:8px 0 0}
+#control-app .cc-essential-item{background:#202124;border:1px solid var(--cc-line);padding:12px}
+#control-app .cc-essential-item strong{font-size:14px}
+#control-app .cc-essential-item small,#control-app .cc-review-tasks-home-preview small{font-size:12px;color:var(--cc-muted)}
+#control-app .cc-review-home-entry{background:#202124;border:1px solid var(--cc-line);color:var(--cc-text);padding:12px;text-align:left;overflow-wrap:anywhere;white-space:normal}
+#control-app .cc-review-task,#control-app .cc-review-tasks-panel,#control-app .cc-zoho-health-drawer{background:var(--cc-panel);border-color:var(--cc-line)}
+#control-app .cc-neutral,#control-app #cc-logout{background:#25262a;color:var(--cc-text);border-color:#3c3e42}
+#control-app .cc-neutral:hover{background:#303136}
+#control-app .cc-review-pagination{display:flex;align-items:center;justify-content:center;gap:12px;margin:16px 0}
+#control-app .cc-review-pagination span{color:var(--cc-muted);font-size:13px}
+#control-app .cc-agenda-toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:0 0 20px}
+#control-app .cc-agenda-toolbar label{margin:0;min-width:120px}
+#control-app .cc-agenda-list{display:grid;gap:10px}
+#control-app .cc-agenda-row{display:grid;grid-template-columns:94px minmax(0,1fr) auto;gap:14px;align-items:center;background:var(--cc-panel);border:1px solid var(--cc-line);border-radius:10px;padding:16px;min-width:0}
+#control-app .cc-agenda-row time{font-weight:750;color:var(--cc-yellow);font-size:14px}
+#control-app .cc-agenda-row strong{display:block;font-size:15px;overflow-wrap:anywhere}
+#control-app .cc-agenda-row small{display:block;font-size:13px;color:var(--cc-muted);margin-top:5px}
+#control-app .cc-agenda-row[data-band=wc]{border-left:3px solid #4f7fd1}
+#control-app .cc-agenda-row[data-band=devil]{border-left:3px solid #c34b47}
+#control-app .cc-agenda-row[data-band=both]{border-left:3px solid var(--cc-yellow)}
+#control-app .cc-agenda-alert{color:var(--cc-yellow);font-size:13px;margin:6px 0 0}
+@media(max-width:980px){#control-app .cc-nav button,#control-app .cc-nav-more>summary,#control-app .cc-nav-admin>summary{padding:10px 6px}}
+@media(max-width:640px){#control-app .cc-sidebar{overflow:visible}
+#control-app .cc-nav{overflow-x:auto;min-width:0}
+#control-app .cc-nav button{flex-direction:column;gap:3px;min-width:62px;padding:8px 6px}
+#control-app .cc-nav-text,#control-app .cc-nav-more>summary .cc-nav-text,#control-app .cc-nav-admin>summary .cc-nav-text{display:block;font-size:10px;white-space:nowrap}
+#control-app .cc-nav-more>summary,#control-app .cc-nav-admin>summary{flex-direction:column;gap:3px;padding:8px 6px}
+#control-app .cc-essential-card,#control-app .cc-review-tasks-home{padding:14px}
+#control-app .cc-agenda-row{grid-template-columns:75px minmax(0,1fr);padding:12px;gap:10px}
+#control-app .cc-agenda-row>button{grid-column:2;justify-self:start}
+}

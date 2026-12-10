@@ -6,7 +6,7 @@
  const mk=(tag,t,cls)=>{const x=document.createElement(tag);if(t!==undefined)x.textContent=String(t);if(cls)x.className=cls;return x};
  const today=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Lisbon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
  const panel=mk("section",undefined,"cc-essential-home");
- panel.append(mk("h2","Prioridades de hoje"),mk("p","Só o trabalho que exige atenção. As oportunidades históricas continuam por confirmar.","cc-lead"));
+ panel.append(mk("h2","Trabalho prioritário"),mk("p","Correspondência, próximos passos e oportunidades verificadas.","cc-lead"));
  const columns=mk("div",undefined,"cc-essential-grid");panel.append(columns);
  let presses=[];
  function linkTo(viewId,title,section=""){const b=mk("button",title,"cc-neutral");b.type="button";
@@ -33,7 +33,7 @@
  const zohoQueue=view.querySelector(".cc-review-tasks-home");
  if(zohoQueue)columns.prepend(zohoQueue);
  const archiveDrawer=mk("details",undefined,"cc-home-everything");
- archiveDrawer.append(mk("summary","Mais tarefas: respostas Zoho, arquivo e outras áreas"));
+ archiveDrawer.append(mk("summary","Histórico e tarefas adicionais"));
  // Existing modules are rearranged after scripts have initialised; their
  // asynchronous status updates continue to target the very same DOM nodes.
  for(const selector of [".cc-native-dashboard",".cc-dashboard-attention"]){
@@ -95,15 +95,15 @@
    for(const c0 of c.records||[])merged.set(c0.id,{...merged.get(c0.id),...c0});
    const contactsAll=[...merged.values()],stamp=today();
    const follow=live.filter(x=>["sent_verified","contact_reported","reply_reported","negotiating"].includes(x.stage))
-     .filter(x=>x.due_date||["reply_reported","negotiating"].includes(x.stage))
+     .filter(x=>(x.due_date&&x.due_date<=stamp)||(!x.due_date&&["reply_reported","negotiating"].includes(x.stage)))
      .sort((a,b)=>(a.due_date||"9999").localeCompare(b.due_date||"9999"))
      .map(x=>[x.contact_name+" · "+x.artist,
       (x.due_date?"Rever "+x.due_date:"Prazo por definir")+" · "+(x.next_step||"Verificar resposta"),"booking"]);
-   fill("follow",follow,"Sem follow-ups operacionais confirmados. As respostas Zoho por rever estão em «Mais tarefas».");
+   fill("follow",follow,"Sem follow-ups com prazo vencido ou para hoje. As negociações sem prazo mantêm-se no Booking.");
    const board=window.CaravelaBookingBoard?.classify({
     bookings:live,contacts:contactsAll,actions:arc.actions||[],year:2027,today:stamp
    });
-   const ready=board?.festival?.now||[];
+   const ready=[...(board?.festival?.overdue||[]),...(board?.festival?.now||[])];
    fill("now",ready.map(x=>[(x.contact?.name||x.record?.contact_name)+" · "+(x.artists?.join(" + ")||"Banda a escolher"),
      x.window?.from?"Janela 2027: "+x.window.from+"–"+x.window.to:"Contacto por rever","booking"]),
      "Nenhuma janela de abordagem a 2027 validada para hoje. Há mais contactos por calendarizar no Booking.");
@@ -112,7 +112,7 @@
    fill("opps",opened.map(x=>[x.title,x.provider+" · prazo "+x.deadline+" · abertura verificada "+x.open_verified_on,"opportunities"]),
      "Sem candidaturas oficialmente abertas e confirmadas recentemente no Radar.");
    pressSection();
-   statusLine.textContent="Vista resumida. O histórico por verificar não é tratado como negociação confirmada.";
+   statusLine.textContent="Atualizado nesta sessão · histórico separado do trabalho diário.";
   }catch(e){statusLine.textContent="Não foi possível atualizar as prioridades: "+e.message}
  }
  window.addEventListener("caravela-control-press-context",e=>{presses=e.detail||[];pressSection()});

@@ -61,14 +61,14 @@ root.CaravelaOperationalImport={plan,identity};
 if(typeof document==="undefined")return;
 const view=document.getElementById("cc-view-sources");if(!view)return;
 const make=(tag,label,cls)=>{const e=document.createElement(tag);if(label!==undefined)e.textContent=String(label);if(cls)e.className=cls;return e};
-const panel=make("section",undefined,"panel");
-panel.append(make("h2","Importar atualização operacional"),make("p","Carrega um lote preparado para a Caravela. A pré-visualização não altera dados. Não substitui o arquivo nem altera registos existentes.","cc-lead"));
+const panel=make("details",undefined,"panel");
+panel.append(make("summary","Importação manual de emergência"),make("p","A ponte automática é o método normal de atualização. Usa este procedimento apenas para recuperar um lote ou para uma importação excecional. A pré-visualização não altera dados.","cc-lead"));
 const file=make("input");file.type="file";file.accept=".json,application/json";file.setAttribute("aria-label","Ficheiro de atualização operacional");
 const status=make("p","","status");status.setAttribute("role","status");
 const rows=make("div");rows.style.maxHeight="400px";rows.style.overflowY="auto";const preview=make("button","Verificar lote","cc-neutral"),apply=make("button","Importar novos registos","cc-primary");
 preview.type=apply.type="button";apply.disabled=true;
 const bar=make("div",undefined,"cc-actions");bar.append(preview,apply);
-panel.append(file,bar,status,rows);view.querySelector(".cc-panel-head")?.after(panel);
+panel.append(file,bar,status,rows);view.append(panel);
 let bundle=null,current=null,busy=false,generation=0;
 async function readState(){
  const t=root.CaravelaNativeTransport;

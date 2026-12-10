@@ -146,8 +146,8 @@
   }catch(e){statusLine.textContent="Não foi possível atualizar as prioridades: "+e.message}
  }
  window.addEventListener("caravela-control-press-context",e=>{presses=e.detail||[];pressSection()});
- for(const ev of ["caravela-control-token-ready","caravela-control-authenticated","caravela-control-booking-updated","caravela-control-contacts-updated","caravela-control-agenda-updated"])
-  window.addEventListener(ev,()=>void load());
+ for(const ev of ["caravela-control-token-ready","caravela-control-authenticated","caravela-control-booking-updated","caravela-control-contacts-updated","caravela-control-agenda-updated","caravela-control-bridge-updated"])
+  window.addEventListener(ev,()=>{if(!view.hidden)void load()});
  window.addEventListener("caravela-control-view-opened",e=>{if(e.detail?.view==="dashboard")void load()});
  window.addEventListener("caravela-control-signed-out",()=>{for(const id of Object.keys(slots))fill(id,[],"Inicia sessão");statusLine.textContent="Sessão terminada"});
 })();

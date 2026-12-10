@@ -7,7 +7,8 @@
   const area=document.createElement("section");
   area.className="panel";
   area.innerHTML=
-    '<h2>Cofre permanente — Caravela Control</h2>'+
+    '<h2>Cópias de segurança e ferramentas técnicas</h2>'+
+    '<details><summary>Ferramentas avançadas — utilização excecional</summary>'+
     '<p class="muted">Guarda a base original com versões recuperáveis no D1 de testes. Depois da primeira importação, abre a base guardada sem voltar a carregar JSON. Tudo exige autenticação.</p>'+
     '<div class="actions">'+
     '<button type="button" class="secondary" id="vault-status">Verificar cofre</button>'+
@@ -17,11 +18,11 @@
     '<button type="button" class="secondary" id="vault-r2-backup">Descarregar backup R2</button>'+
     '<button type="button" class="secondary" id="vault-native-export">Exportar registos operacionais</button>'+
     '<button type="button" class="secondary" id="vault-zoho">Atualizar histórico Zoho</button>'+
-    '<button type="button" class="secondary" id="vault-sheets">Atualizar Google Sheets</button>'+
+    '<button type="button" class="secondary" id="vault-sheets">Testar atualização de registos</button>'+
     '<button type="button" class="secondary" id="vault-live">Ver AÇÕES e artistas atuais</button>'+
     '</div><div class="status" id="vault-result" role="status" aria-live="polite">Base permanente ainda não verificada. Inicia sessão para consultar o cofre. No modo de transição usa o token técnico.</div>'+
     '<div id="vault-summary" class="muted"></div>'+
-    '<p class="muted" style="margin-top:12px">Esta fase não substitui backups externos; a sincronização automática de Sheets e Gmail ainda exige ligações próprias. Não são efetuados envios de email.</p>';
+    '<p class="muted" style="margin-top:12px">O agendamento funciona sem manter a página aberta. As cópias do arquivo original e a exportação dos registos operacionais são independentes. Nenhum email é enviado automaticamente.</p></details>';
   target.appendChild(area);
   let transientToken="",busy=false,currentFile=null;
   const PART_SIZE=128*1024;
@@ -167,8 +168,7 @@
     $("vault-summary").textContent="Versões verificadas: "+completed.length+
       " · Ativa: "+(data.active_snapshot?"sim":"não")+
       " · Zoho indexado no D1: "+(data.mail||[]).reduce((v,x)=>v+x.count,0)+
-      " mensagens · Sheets: "+(data.sources||[]).length+
-      " fontes capturadas · Backup R2: "+(data.offsite_backup_configured?((data.verified_offsite_copies||0)+" cópia(s) verificadas"):"não configurado")+".";
+      " mensagens · Backup R2 do arquivo: "+(data.offsite_backup_configured?((data.verified_offsite_copies||0)+" cópia(s) verificadas"):"não configurado")+".";
     say("Cofre pronto. "+(data.active_snapshot?
       "Existe uma base persistente que podes abrir.":"Ainda não existe uma base ativa."));
     return data;

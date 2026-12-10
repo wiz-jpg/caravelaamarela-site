@@ -2178,3 +2178,74 @@ html:has(.artists-main) { scroll-padding-top: calc(var(--header) + 20px); }
 /* V27 — public landing: just the two services and a straightforward form. */
 .artists-main .artist-options-section{padding-bottom:clamp(38px,5vw,70px)}
 .artists-main .artist-option-description{max-width:40ch}
+
+
+/* V29 — EPK conversion/accessibility: live evidence and direct material links */
+.epk-feature-links{display:flex;flex-wrap:wrap;align-items:center;gap:12px 25px;margin-top:22px}
+.epk-feature-links .text-link{display:inline-flex;align-items:center;min-height:44px;margin:0;font-size:.86rem}
+.epk-feature-links .text-link:last-child{color:#d0cbc1}
+.epk-feature-links .text-link:focus-visible{outline:2px solid var(--artist-accent);outline-offset:4px}
+.epk-feature .playlist-frame{min-width:0;align-self:stretch;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--line);background:#080808}
+.epk-feature .playlist-frame iframe{display:block;width:100%;height:100%;border:0}
+.epk-materials{scroll-margin-top:100px}
+@media (max-width:760px){.epk-feature-links{gap:4px 20px;margin-top:18px}.epk-feature .playlist-frame{width:100%;aspect-ratio:16/9}}
+
+
+/* V30: mobile-first editorial polish and accessible conversion paths. */
+html{scroll-padding-top:calc(var(--header) + 18px)}
+.epk-jump-links{display:flex;align-items:center;gap:8px;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin;padding-block:12px 14px;border-bottom:1px solid var(--line);scroll-margin-top:var(--header)}
+.epk-jump-links a{display:inline-flex;align-items:center;justify-content:center;flex:none;min-height:44px;padding:10px 17px;border:1px solid var(--line);font-size:.84rem;font-weight:650;line-height:1.15;color:#d9d6ce;white-space:nowrap;transition:border-color .15s,background .15s}
+.epk-jump-links a:hover,.epk-jump-links a:focus-visible{border-color:var(--artist-accent,var(--gold));background:rgba(255,255,255,.065)}
+.epk-feature{padding-top:clamp(34px,4.4vw,70px)}
+.epk-feature-copy h2{max-width:15ch;font-size:clamp(2.35rem,4vw,4.6rem);letter-spacing:-.032em;line-height:1.03}
+.epk-feature-copy>p:not(.eyebrow){margin-top:16px;line-height:1.58}
+.epk-feature .playlist-frame{position:relative;min-width:0;aspect-ratio:16/9;border:1px solid rgba(255,255,255,.2);background:#080808}
+.epk-feature .video-poster{position:relative;display:block;width:100%;height:100%;padding:0;border:0;background:#0a0a0a;cursor:pointer;overflow:hidden;text-align:left}
+.video-poster img{width:100%;height:100%;object-fit:cover;filter:brightness(.72);transition:transform .28s,filter .28s}
+.video-poster:hover img,.video-poster:focus-visible img{transform:scale(1.02);filter:brightness(.86)}
+.video-poster::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,transparent 30%,rgba(0,0,0,.68) 100%);pointer-events:none}
+.video-poster-overlay{position:absolute;z-index:1;inset:auto 16px 16px;display:flex;align-items:center;gap:13px;font-size:.95rem;font-weight:750;color:#fff}
+.video-play-symbol{display:grid;place-items:center;flex:none;width:52px;height:52px;background:var(--artist-accent,var(--gold));color:#060606;font-size:1.2rem;border-radius:50%;padding-left:3px}
+.video-poster:focus-visible{outline:3px solid var(--artist-accent,var(--gold));outline-offset:-4px}
+.epk-live{padding-block:clamp(40px,6vw,78px)}
+.epk-live-copy{display:flex;flex-direction:column;justify-content:center;gap:0}
+.epk-live-copy h2{font-size:clamp(2.4rem,4vw,4.5rem);line-height:1.03;letter-spacing:-.03em}
+.epk-live-lead{max-width:44ch;font-size:clamp(1rem,1.26vw,1.15rem);line-height:1.58}
+.epk-live-visual{min-height:0;aspect-ratio:4/3}
+.epk-live-visual img{width:100%;height:100%;object-fit:cover}
+.artist-press .press-editorial-head h2{max-width:none;line-height:1.02}
+.home-current .section-head h2{font-size:clamp(2.15rem,4.4vw,4.25rem);max-width:18ch}
+/* Remove overly mechanical micro-typography while preserving brand hierarchy. */
+.epk-jump-links a,.press-open,.artist-option-action,.epk-feature-links .text-link{letter-spacing:.015em;text-transform:none;font-weight:700}
+.epk-feature-links .text-link{min-height:44px}
+.stage-instruction{max-width:55ch}
+@media (max-width:760px){
+ .home-hero{min-height:calc(68svh - var(--header))}
+ .home-tagline{max-width:39ch;font-family:"Instrument Sans",Arial,sans-serif;font-weight:550;font-size:clamp(.97rem,3.8vw,1.13rem);line-height:1.48;letter-spacing:0}
+ #roster .roster-cards{display:grid;grid-template-columns:1fr;gap:13px;overflow:visible;margin-right:0;padding:0;scroll-snap-type:none}
+ #roster .roster-card{width:100%;min-height:0;aspect-ratio:16/11;flex:none}
+ #roster .roster-copy{bottom:18px}
+ #roster .roster-logo{max-height:62px}
+ #roster .roster-logo.devil-logo{max-height:75px}
+ .epk-jump-links{width:calc(100% - 2*var(--x));gap:7px;padding-block:11px 12px}
+ .epk-jump-links a{min-height:44px;padding-inline:14px;font-size:.82rem}
+ .epk-feature{padding-block:37px 43px;gap:21px}
+ .epk-feature-copy h2{font-size:clamp(2.15rem,9vw,2.95rem);max-width:16ch}
+ .epk-feature-copy>p:not(.eyebrow){margin-top:12px;font-size:.98rem}
+ .video-poster-overlay{inset:auto 12px 12px;gap:10px;font-size:.84rem}
+ .video-play-symbol{width:46px;height:46px}
+ .epk-live{padding-block:30px}
+ .epk-live-visual,.wild .epk-live-visual,.devil .epk-live-visual{aspect-ratio:16/10}
+ .epk-live-copy{padding:21px 12px 8px}
+ .epk-live-copy h2{font-size:2.35rem}
+ .epk-live-lead{margin-top:14px}
+ .artist-press .press-editorial-head h2{font-size:clamp(2.25rem,9.5vw,3.15rem)}
+ .artist-option-card{touch-action:manipulation}
+ .artist-option-card .artist-option-title{line-height:1.05}
+ .artist-form input,.artist-form select,.artist-form textarea,.booking-form input,.booking-form select,.booking-form textarea{font-size:16px}
+}
+@media (prefers-reduced-motion:reduce){.video-poster img,.epk-jump-links a{transition:none!important}}
+
+/* V30 editorial homepage: informational sentence, not an all-caps slogan. */
+.home-hero .home-tagline{max-width:42ch;color:#e4e0d7;font-family:"Instrument Sans",Arial,sans-serif;font-size:clamp(1rem,1.3vw,1.16rem);font-weight:500;line-height:1.55;letter-spacing:0;text-transform:none;text-shadow:0 2px 10px rgba(0,0,0,.4)}
+@media (max-width:760px){.home-hero .home-tagline{max-width:36ch;margin-top:18px;font-size:1.01rem;line-height:1.48}}

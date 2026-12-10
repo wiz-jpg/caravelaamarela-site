@@ -161,7 +161,7 @@ const bookingCopy = isPortuguese
       privacy: "Os dados serão usados apenas para responder ao pedido e guardados até 12 meses.",
       send: "Enviar pedido",
       close: "Fechar formulário de booking",
-      joao: "Booking · João Abreu",
+      ana: "Booking · Ana Almeida",
       sergio: "Press, comunicação e booking · Sérgio Diogo",
     }
   : isSpanish
@@ -181,7 +181,7 @@ const bookingCopy = isPortuguese
         privacy: "Los datos solo se utilizarán para responder y se conservarán durante un máximo de 12 meses.",
         send: "Enviar solicitud",
         close: "Cerrar formulario de booking",
-        joao: "Booking · João Abreu",
+        ana: "Booking · Ana Almeida",
         sergio: "Prensa, comunicación y booking · Sérgio Diogo",
       }
     : {
@@ -200,7 +200,7 @@ const bookingCopy = isPortuguese
         privacy: "Your data will only be used to answer this request and kept for up to 12 months.",
         send: "Send request",
         close: "Close booking form",
-        joao: "Booking · João Abreu",
+        ana: "Booking · Ana Almeida",
         sergio: "Press, communications & booking · Sérgio Diogo",
       };
 
@@ -218,7 +218,7 @@ function buildBookingDialog() {
         <p>${bookingCopy.intro}</p>
         <div class="booking-direct">
           <a href="mailto:booking@caravelaamarela.com">booking@caravelaamarela.com</a>
-          <a href="tel:+351935449151"><span>${bookingCopy.joao}</span><strong>+351 935 449 151</strong></a>
+          <a href="tel:+351913975405"><span>${bookingCopy.ana}</span><strong>+351 913 975 405</strong></a>
           <a href="tel:+351934751993"><span>${bookingCopy.sergio}</span><strong>+351 934 751 993</strong></a>
           <a class="booking-instagram" href="https://www.instagram.com/caravela.amarela/" rel="noopener noreferrer" target="_blank"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"></rect><circle cx="12" cy="12" r="4.25"></circle><circle class="icon-fill" cx="17.4" cy="6.7" r="1"></circle></svg><span>@caravela.amarela</span></a>
         </div>
@@ -661,6 +661,8 @@ async function initializeAgenda() {
     const now = new Date();
     const today = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
     const events = (Array.isArray(data.events) ? data.events : []).filter((event) => event?.date && event.date >= today).sort((a, b) => a.date.localeCompare(b.date));
+    // Do not display an empty tour strip when no future dates have been announced.
+    if (!events.length) return;
     injectEventSchema(events);
     const dialog = buildAgendaDialog(events);
     const section = document.createElement("section");
@@ -780,3 +782,21 @@ initializeMobileBookingAction();
     if (!event.target.closest('[data-stage-card]')) cards.forEach(close);
   });
 })();
+
+
+// V30: consent-by-interaction live videos (no YouTube iframe on initial load).
+document.querySelectorAll('[data-video-load]').forEach((button) => {
+  button.addEventListener('click', () => {
+    const source = button.dataset.embedSrc;
+    if (!source || !source.startsWith('https://www.youtube-nocookie.com/embed/')) return;
+    const iframe = document.createElement('iframe');
+    iframe.src = source + '&autoplay=1';
+    iframe.title = button.dataset.videoTitle || 'Live video';
+    iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+    iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+    iframe.allowFullscreen = true;
+    iframe.setAttribute('loading', 'eager');
+    button.replaceWith(iframe);
+    iframe.focus({preventScroll:true});
+  }, {once: true});
+});

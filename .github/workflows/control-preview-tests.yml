@@ -1,7 +1,7 @@
 name: Caravela Control Preview Safety Tests
 on:
   push:
-    branches: [feature/zoho-mail-readonly-oauth]
+    branches: [feature/zoho-mail-readonly-oauth, feature/control-v4-operational]
     paths:
       - '_worker.js'
       - 'control-*.js'
@@ -12,7 +12,7 @@ on:
       - 'tests/**'
       - '.github/workflows/control-preview-tests.yml'
   pull_request:
-    branches: [main]
+    branches: [main, feature/zoho-mail-readonly-oauth]
     paths:
       - '_worker.js'
       - 'control-*.js'

@@ -18,13 +18,15 @@
   unknown:"Parcerias por definir",
   not_applicable:"Parcerias por definir"
  });
- const order=["Parcerias existentes","Parcerias em conversa","Potenciais parcerias",
+ const network={artist_exchange:"Intercâmbio artístico",independent_artist:"Rede de artistas independentes",international_agency:"Agências internacionais",strategic_partner:"Parceiros estratégicos",creative_client:"Potenciais clientes criativos",supplier:"Fornecedores"};
+ const order=["Parceiros estratégicos","Intercâmbio artístico","Agências internacionais","Rede de artistas independentes","Potenciais clientes criativos","Fornecedores","Parcerias existentes","Parcerias em conversa","Potenciais parcerias",
   "Parcerias anteriores","Parcerias por definir","Artistas e equipas",
   "Serviços e fornecedores","Marcas e patrocínios","Instituições e associações",
   "Outras entidades identificadas","Tipo por identificar"];
  const simple=s=>String(s||"").trim().toLocaleLowerCase("pt-PT");
  function category(contact){
   if(!contact||excluded.has(contact.kind))return null;
+  if(["other","partnership"].includes(contact.kind)&&Object.hasOwn(network,contact.network_role))return {key:"network:"+contact.network_role,label:network[contact.network_role],basis:"Papel estratégico registado na ficha"};
   const rel=contact.relationship;
   if(contact.kind==="partnership"||["partner","in_discussion","target","former"].includes(rel)){
    const relation=["partner","in_discussion","target","former"].includes(rel)?rel:"unknown";
@@ -42,7 +44,7 @@
   for(const c of contacts||[]){
    const cat=category(c);if(!cat)continue;
    const text=[c.name,c.city,c.region,c.country,c.contact_subtype,c.relationship,
-    c.source_label,c.source_contact_person,c.organizer,c.source_recommendation,
+    c.source_label,c.source_contact_person,c.organizer,c.source_recommendation,c.network_goal,c.network_beneficiary,
     ...(Array.isArray(c.emails)?c.emails:[])].join(" ");
    if(query&&!simple(text).includes(query)&&!simple(cat.label).includes(query))continue;
    if(!groups.has(cat.key))groups.set(cat.key,{...cat,rows:[]});

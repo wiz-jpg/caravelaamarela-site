@@ -84,6 +84,33 @@ async function linkedContacts(env,rows,url){
   }catch{return new Map()}
 }
 
+
+/* Read-only classification. A later sent message to the exact sender in the
+ * same nonempty thread is evidence of a reply, not of a resolved agreement.
+ * Confirmations and declines always stay visible until human review. */
+const QUEUE_CTE = `WITH outgoing AS (
+ SELECT h.thread_id,lower(trim(r.value)) AS recipient,MAX(h.received_ms) AS last_sent_ms
+ FROM control_mail_headers h
+ JOIN json_each(CASE WHEN json_valid(h.to_json) THEN
+   CASE WHEN json_type(h.to_json)='array' THEN h.to_json ELSE '[]' END ELSE '[]' END) r
+ WHERE h.mailbox=? AND h.folder_kind='outgoing' AND h.received_ms IS NOT NULL
+ AND h.thread_id IS NOT NULL AND trim(h.thread_id)<>'' AND h.thread_id<>'0'
+ AND r.type='text'
+ GROUP BY h.thread_id,lower(trim(r.value))
+), queue AS (
+ SELECT t.message_id,t.status,t.revision,t.created_ms,s.external_email,s.thread_id,
+ s.message_ms,s.topic,s.signal,s.confidence,s.reason_code,
+ CASE WHEN t.status='pending' AND s.signal IN ('needs_reply','interest')
+   AND s.message_ms IS NOT NULL AND s.external_email IS NOT NULL
+   AND s.thread_id IS NOT NULL AND trim(s.thread_id)<>'' AND s.thread_id<>'0'
+   AND o.last_sent_ms>s.message_ms
+ THEN 'responded' ELSE 'active' END AS queue_state
+ FROM control_review_tasks t JOIN control_mail_signals s
+ ON s.mailbox=t.mailbox AND s.folder_kind=t.folder_kind AND s.message_id=t.message_id
+ LEFT JOIN outgoing o ON o.thread_id=s.thread_id AND o.recipient=lower(trim(s.external_email))
+ WHERE t.mailbox=? AND t.folder_kind='incoming'
+)`;
+
 export async function handleMailReviewTasks(request,env,url,{actor=""}={}){
   if(url.protocol!=="https:"||url.hostname!==PREVIEW_HOST)return error("not_found",404);
   const db=env.ZOHO_DB;
@@ -91,28 +118,33 @@ export async function handleMailReviewTasks(request,env,url,{actor=""}={}){
   try{
     if(!(await schemaReady(db)))return error("review_tasks_migration_required",409);
     if(request.method==="GET"){
+      const scope=url.searchParams.get("scope")==="responded"?"responded":"active";
+      const rawPage=Number(url.searchParams.get("page")||0);
+      const page=Number.isSafeInteger(rawPage)?Math.max(0,Math.min(10000,rawPage)):0;
+      const pageSize=80;
       const [counts,items]=await Promise.all([
-        db.prepare("SELECT status,COUNT(*) AS n FROM control_review_tasks GROUP BY status").all(),
-        db.prepare(
-          "SELECT t.message_id,t.status,t.revision,t.created_ms,s.external_email,s.thread_id,"+
-          "s.message_ms,s.topic,s.signal,s.confidence,s.reason_code "+
-          "FROM control_review_tasks t JOIN control_mail_signals s "+
-          "ON s.mailbox=t.mailbox AND s.folder_kind=t.folder_kind AND s.message_id=t.message_id "+
-          "WHERE t.mailbox=? AND t.folder_kind='incoming' AND t.status='pending' "+
-          "ORDER BY CASE s.signal WHEN 'possible_confirmation' THEN 0 WHEN 'needs_reply' THEN 1 "+
-          "WHEN 'interest' THEN 2 ELSE 3 END,COALESCE(s.message_ms,t.created_ms) DESC LIMIT 80"
-        ).bind(MAILBOX).all()
+        db.prepare(QUEUE_CTE+" SELECT status,queue_state,COUNT(*) AS n FROM queue GROUP BY status,queue_state").bind(MAILBOX,MAILBOX).all(),
+        db.prepare(QUEUE_CTE+
+          " SELECT * FROM queue WHERE status='pending' AND queue_state=? "+
+          "ORDER BY CASE signal WHEN 'possible_confirmation' THEN 0 WHEN 'needs_reply' THEN 1 "+
+          "WHEN 'interest' THEN 2 ELSE 3 END,COALESCE(message_ms,created_ms) DESC,message_id DESC LIMIT ? OFFSET ?"
+        ).bind(MAILBOX,MAILBOX,scope,pageSize,page*pageSize).all()
       ]);
       const rows=items.results||[],matches=await linkedContacts(env,rows,url);
-      const summary=Object.fromEntries((counts.results||[]).map(x=>[x.status,x.n]));
-      return json({ok:true,source:"zoho_signals",kind:"human_review_queue",
-        counts:{pending:summary.pending||0,reviewed:summary.reviewed||0,dismissed:summary.dismissed||0},
-        tasks:rows.map(({message_id,status,revision,created_ms,external_email,thread_id,message_ms,topic,signal,confidence,reason_code})=>{
+      const summary={pending:0,responded:0,reviewed:0,dismissed:0};
+      for(const row of counts.results||[]){
+        const key=row.status==="pending"?(row.queue_state==="responded"?"responded":"pending"):row.status;
+        if(Object.hasOwn(summary,key))summary[key]+=Number(row.n)||0;
+      }
+      return json({ok:true,source:"zoho_signals",kind:"human_review_queue",scope,page,page_size:pageSize,
+        counts:{...summary,pending_total:summary.pending+summary.responded},
+        tasks:rows.map(({message_id,status,revision,created_ms,external_email,thread_id,message_ms,topic,signal,confidence,reason_code,queue_state})=>{
           const addr=normalizeEmail(external_email),linked=matches.get(addr)||{matches:[],association:"unknown"};
           return {message_id,status,revision,created_ms,external_email:addr,thread_id,
-            message_ms,topic,signal,confidence,reason_code,...linked,requires_review:true};
+            message_ms,topic,signal,confidence,reason_code,queue_state,...linked,requires_review:true};
         }),
-        limits:["Cada mensagem gera no máximo uma tarefa.","Emails partilhados ou restritos exigem revisão da identidade.",
+        limits:["Resposta observada não significa assunto resolvido. Todas as tarefas continuam disponíveis para revisão.",
+          "Só se separa uma pergunta/interesse com envio posterior para o destinatário exato na mesma conversa.",
           "Concluir ou descartar uma tarefa não altera contactos, autorização de envio, booking ou finanças."]});
     }
     if(request.method!=="PATCH")return error("method_not_allowed",405);

@@ -18,19 +18,21 @@
     '<div class="cc-logo"><span class="cc-mark">C</span><div><strong>CARAVELA<br>CONTROL</strong><small>Workspace privado</small></div></div>' +
     '<nav class="cc-nav" aria-label="Navegação principal"><div class="cc-nav-label">Trabalho diário</div>' +
     '<button type="button" data-view="dashboard"><span class="cc-nav-symbol">◫</span><span class="cc-nav-text">Início</span></button>' +
-    '<button type="button" data-view="booking" data-min-role="manager"><span class="cc-nav-symbol">◇</span><span class="cc-nav-text">Booking</span></button><button type="button" data-view="opportunities" data-min-role="manager"><span class="cc-nav-symbol">⌕</span><span class="cc-nav-text">Oportunidades</span></button>' +
-    '<button type="button" data-view="press" data-min-role="manager"><span class="cc-nav-symbol">▤</span><span class="cc-nav-text">Imprensa</span></button>' +
-    '<button type="button" data-view="other-contacts" data-min-role="manager"><span class="cc-nav-symbol">▣</span><span class="cc-nav-text">Outros contactos</span></button>' +
-    '<details class="cc-nav-more"><summary><span class="cc-nav-symbol">▦</span><span class="cc-nav-text">Outras áreas</span></summary>' +
-    '<button type="button" data-view="contacts" data-min-role="manager"><span class="cc-nav-symbol">▤</span><span class="cc-nav-text">Base completa de contactos</span></button>' +
-    '<button type="button" data-view="finance" data-min-role="manager"><span class="cc-nav-symbol">€</span><span class="cc-nav-text">Finanças</span></button>' +
-    '<button type="button" data-view="partnerships" data-min-role="manager"><span class="cc-nav-symbol">◎</span><span class="cc-nav-text">Parcerias</span></button>' +
+    '<button type="button" data-view="booking" data-min-role="manager"><span class="cc-nav-symbol">◇</span><span class="cc-nav-text">Booking</span></button>' +
+    '<button type="button" data-view="agenda" data-min-role="manager"><span class="cc-nav-symbol">▦</span><span class="cc-nav-text">Agenda</span></button>' +
     '<button type="button" data-view="artists" data-min-role="admin"><span class="cc-nav-symbol">♧</span><span class="cc-nav-text">Artistas</span></button>' +
-    '<button type="button" data-view="guide"><span class="cc-nav-symbol">?</span><span class="cc-nav-text">Como usar</span></button></details>' +
+    '<button type="button" data-view="press" data-min-role="manager"><span class="cc-nav-symbol">▤</span><span class="cc-nav-text">Imprensa</span></button>' +
+    '<details class="cc-nav-more"><summary><span class="cc-nav-symbol">◎</span><span class="cc-nav-text">Rede</span></summary>' +
+    '<button type="button" data-view="contacts" data-min-role="manager"><span class="cc-nav-symbol">▤</span><span class="cc-nav-text">Contactos e emails</span></button>' +
+    '<button type="button" data-view="other-contacts" data-min-role="manager"><span class="cc-nav-symbol">▣</span><span class="cc-nav-text">Rede de contactos</span></button>' +
+    '<button type="button" data-view="partnerships" data-min-role="manager"><span class="cc-nav-symbol">◎</span><span class="cc-nav-text">Parcerias</span></button></details>' +
+    '<button type="button" data-view="opportunities" data-min-role="manager"><span class="cc-nav-symbol">⌕</span><span class="cc-nav-text">Oportunidades</span></button>' +
+    '<button type="button" data-view="finance" data-min-role="manager"><span class="cc-nav-symbol">€</span><span class="cc-nav-text">Finanças</span></button>' +
     '<details class="cc-nav-admin" data-min-role="admin"><summary><span class="cc-nav-symbol">⚙</span><span class="cc-nav-text">Administração</span></summary>' +
     '<button type="button" data-view="communications" data-min-role="admin"><span class="cc-nav-symbol">✉</span><span class="cc-nav-text">Comunicações · Zoho</span></button>' +
     '<button type="button" data-view="sources" data-min-role="admin"><span class="cc-nav-symbol">▥</span><span class="cc-nav-text">Dados e backups</span></button>' +
-    '<button type="button" data-view="team" data-min-role="admin"><span class="cc-nav-symbol">♙</span><span class="cc-nav-text">Equipa e acessos</span></button></details></nav>' +
+    '<button type="button" data-view="team" data-min-role="admin"><span class="cc-nav-symbol">♙</span><span class="cc-nav-text">Equipa e acessos</span></button></details>' +
+    '<button type="button" data-view="guide"><span class="cc-nav-symbol">?</span><span class="cc-nav-text">Ajuda</span></button></nav>' +
     '<div class="cc-side-bottom"><div class="cc-role" id="cc-sidebar-role"></div>' +
     '<div class="cc-user"><span class="cc-avatar" id="cc-user-avatar">C</span>' +
     '<div class="cc-user-details"><strong id="cc-user-name"></strong><small id="cc-user-handle"></small></div></div>' +
@@ -60,6 +62,7 @@
     ["other-contacts", "Outros contactos", "Parcerias e outras entidades, por tipo. Os promotores ficam no Booking."],
     ["contacts", "Base completa de contactos", "Todas as fichas, histórico, janelas e restrições."],
     ["booking", "Booking", "Programação por ano, festivais e venues."],
+    ["agenda", "Agenda", "Datas e prazos registados no Booking. Não inclui disponibilidades não registadas."],
     ["opportunities", "Oportunidades", "Apoios à internacionalização, candidaturas e showcases."],
     ["artists", "Artistas", "Projetos, condições e histórico das fichas originais."],
     ["finance", "Finanças", "Comissões, serviços, despesas e valores a receber — apenas movimentos registados."],
@@ -243,6 +246,8 @@
     if (view === "partnerships") window.dispatchEvent(new Event("caravela-control-partnerships-opened"));
   }
   for (const button of side.querySelectorAll("[data-view]")) {
+    button.setAttribute("aria-label",button.querySelector(".cc-nav-text")?.textContent||button.dataset.view);
+    button.title=button.getAttribute("aria-label");
     button.addEventListener("click", () => openView(button.dataset.view));
   }
   for (const button of dashboard.querySelectorAll("[data-open]")) {

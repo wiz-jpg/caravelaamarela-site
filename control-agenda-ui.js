@@ -1,0 +1,118 @@
+/* Booking dates and private calendar blocks. Never infer availability from absence. */
+(()=>{
+"use strict";
+const view=document.getElementById("cc-view-agenda");if(!view)return;
+const make=(tag,text,cls)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=String(text);if(cls)el.className=cls;return el};
+const today=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Lisbon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const validDate=d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+function bands(artist){
+ const s=String(artist||"").toLowerCase();
+ if(/\bambos\b|\bboth\b|double.bill/.test(s)||s.includes("wildchains")&&s.includes("devil"))return ["wc","devil"];
+ if(s.includes("wildchains"))return ["wc"];
+ if(s.includes("devil of a woman"))return ["devil"];
+ return [];
+}
+const labels={research:"Por avaliar",draft:"Proposta em preparação",contact_reported:"Contacto por verificar",sent_verified:"Proposta enviada",reply_reported:"Resposta por verificar",negotiating:"Em negociação",confirmed:"Confirmado",declined:"Recusado",closed:"Encerrado",paused:"Em pausa"};
+const types={unavailable:"Indisponibilidade",meeting:"Reunião",rehearsal:"Ensaio",release:"Lançamento",interview:"Entrevista",deadline:"Prazo",other:"Outro"};
+const states={planned:"Planeado",completed:"Concluído",cancelled:"Cancelado"};
+const toolbar=make("div",undefined,"cc-agenda-toolbar");
+function select(parent,label,values,initial=""){const wrap=make("label",label),el=make("select");for(const [v,t] of values){const o=make("option",t);o.value=v;el.append(o)}if(initial)el.value=initial;wrap.append(el);parent.append(wrap);return el}
+const current=Number(today().slice(0,4));
+const year=select(toolbar,"Ano",[["all","Todos"],[String(current),String(current)],[String(current+1),String(current+1)]],String(current+(today().slice(5,7)>="10"?1:0)));
+const artist=select(toolbar,"Artista",[["all","Todos"],["wc","WILDCHAINS"],["devil","Devil of a Woman"],["agency","Caravela Amarela"]]);
+const kind=select(toolbar,"Mostrar",[["all","Tudo"],["event","Concertos"],["due","Prazos de booking"],["unavailable","Indisponibilidades"],["manual","Outros compromissos"]]);
+const status=make("p","A aguardar sessão privada.","cc-lead");status.setAttribute("role","status");
+const editor=make("section",undefined,"cc-agenda-editor");editor.hidden=true;
+const list=make("div",undefined,"cc-agenda-list");
+const refresh=make("button","Atualizar","cc-neutral");refresh.type="button";
+const add=make("button","+ Novo compromisso","cc-primary");add.type="button";add.onclick=()=>openEditor();toolbar.append(refresh,add);
+view.append(toolbar,status,editor,list);
+let bookings=[],manual=[],generation=0,loaded=false;
+const fmt=d=>new Intl.DateTimeFormat("pt-PT",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(d));
+function openEditor(entry=null){
+ editor.replaceChildren();editor.hidden=false;
+ const form=make("form"),grid=make("div",undefined,"cc-field-grid");
+ form.append(make("h3",entry?"Editar compromisso":"Novo compromisso"),grid);
+ function input(key,label,type,initial="",required=false,max=180){
+  const wrap=make("label",label),el=make(type==="textarea"?"textarea":"input");
+  if(type!=="textarea")el.type=type;el.name=key;el.value=initial;el.required=required;el.maxLength=max;wrap.append(el);grid.append(wrap);return el;
+ }
+ const title=input("title","Título","text",entry?.title||"",true);
+ const type=select(grid,"Tipo",Object.entries(types),entry?.kind||"meeting");
+ const band=select(grid,"Projeto",[["WILDCHAINS","WILDCHAINS"],["Devil of a Woman","Devil of a Woman"],["Ambos","Ambos"],["Caravela Amarela","Caravela Amarela"]],entry?.artist||"Caravela Amarela");
+ const start=input("start_date","Início","date",entry?.start_date||today(),true);
+ const end=input("end_date","Fim (inclusive)","date",entry?.end_date||start.value,true);
+ start.onchange=()=>{if(!end.value||end.value<start.value)end.value=start.value};
+ const person=input("person","Pessoa / músico (opcional)","text",entry?.person||"",false,110);
+ const owner=input("owner","Responsável","text",entry?.owner||"",false,110);
+ const note=input("notes","Notas","textarea",entry?.notes||"",false,1000);
+ const state=select(grid,"Estado",Object.entries(states),entry?.status||"planned");
+ const controls=make("div",undefined,"cc-actions"),save=make("button","Guardar","cc-primary");save.type="submit";
+ const cancel=make("button","Cancelar","cc-neutral");cancel.type="button";cancel.onclick=()=>{editor.hidden=true;editor.replaceChildren()};
+ controls.append(save,cancel);form.append(controls);const feedback=make("p","","status");feedback.setAttribute("role","status");form.append(feedback);
+ const newId=entry?.id||crypto.randomUUID();
+ form.onsubmit=async e=>{
+  e.preventDefault();if(save.disabled)return;
+  if(!validDate(start.value)||!validDate(end.value)||end.value<start.value){feedback.textContent="Confirma o intervalo de datas.";return}
+  if(type.value==="unavailable"&&band.value==="Caravela Amarela"){feedback.textContent="Escolhe a banda afetada ou Ambos.";return}
+  const record={id:newId,...(entry?{revision:entry.revision}:{}),title:title.value.trim(),kind:type.value,artist:band.value,start_date:start.value,end_date:end.value,person:person.value.trim(),owner:owner.value.trim(),notes:note.value.trim(),status:state.value};
+  save.disabled=true;
+  const version=generation;
+  try{
+   const response=await window.CaravelaNativeTransport.request("agenda",entry?"PATCH":"POST",record),data=await response.json();
+   if(version!==generation)return;
+   if(!response.ok||!data.ok||!data.record)throw Error(data.error||"Não foi possível guardar.");
+   editor.hidden=true;editor.replaceChildren();await load();window.dispatchEvent(new Event("caravela-control-agenda-updated"));
+  }catch(err){if(version===generation)feedback.textContent="Não foi possível guardar. "+String(err.message||err)+"; atualiza se outra sessão alterou o registo."}
+  finally{save.disabled=false}
+ };
+ editor.append(form);editor.scrollIntoView({behavior:"smooth",block:"start"});title.focus();
+}
+function draw(){
+ if(!loaded)return;
+ list.replaceChildren();const all=[];
+ for(const r of bookings){
+  if(["closed","declined","paused"].includes(r.stage))continue;
+  if(validDate(r.event_date))all.push({r,date:r.event_date,end:r.event_date,kind:"event",bands:bands(r.artist)});
+  if(r.stage!=="confirmed"&&validDate(r.due_date))all.push({r,date:r.due_date,end:r.due_date,kind:"due",bands:bands(r.artist)});
+ }
+ for(const r of manual)if(r.status!=="cancelled"&&validDate(r.start_date)&&validDate(r.end_date))all.push({r,date:r.start_date,end:r.end_date,kind:r.kind==="unavailable"?"unavailable":"manual",bands:bands(r.artist)});
+ const years=new Set([current,current+1]);for(const x of all){years.add(Number(x.date.slice(0,4)));years.add(Number(x.end.slice(0,4)))}
+ const keep=year.value;year.replaceChildren();for(const [v,t] of [["all","Todos"],...[...years].sort((a,b)=>a-b).map(y=>[String(y),String(y)])]){const opt=make("option",t);opt.value=v;year.append(opt)}year.value=keep||"all";
+ const chosen=all.filter(x=>(year.value==="all"||x.date<=year.value+"-12-31"&&x.end>=year.value+"-01-01")&&(artist.value==="all"||x.bands.includes(artist.value)||artist.value==="agency"&&x.r.artist==="Caravela Amarela")&&(kind.value==="all"||x.kind===kind.value)).sort((a,b)=>a.date.localeCompare(b.date)||a.kind.localeCompare(b.kind));
+ const missing=bookings.filter(r=>!["closed","declined","paused"].includes(r.stage)&&!validDate(r.event_date)&&!validDate(r.due_date)).length;
+ status.textContent=chosen.length+" entradas registadas · "+missing+" negociações sem data ou prazo. A falta de bloqueios não comprova disponibilidade.";
+ for(const x of chosen){
+  const row=make("article",undefined,"cc-agenda-row");row.dataset.band=x.bands.length===2?"both":x.bands[0]||"other";
+  const date=make("time",fmt(x.date)+(x.end!==x.date?" — "+fmt(x.end):""));date.dateTime=x.date;
+  const details=make("div");
+  const isBooking=x.kind==="event"||x.kind==="due";
+  details.append(make("strong",isBooking?x.r.contact_name+" · "+(x.r.subject||"Proposta"):x.r.title),make("small",(x.r.artist||"Artista por definir")+" · "+(x.kind==="due"?"Prazo: "+(x.r.next_step||"Rever"):x.kind==="event"?labels[x.r.stage]||"Estado por rever":types[x.r.kind]+" · "+states[x.r.status])));
+  if(x.r.person)details.append(make("small",x.r.person));
+  if(x.kind==="event"&&x.bands.length){
+   const conflicts=all.filter(y=>y!==x&&y.r.id!==x.r.id&&["event","unavailable"].includes(y.kind)&&y.r.status!=="completed"&&y.date<=x.end&&y.end>=x.date&&y.bands.some(b=>x.bands.includes(b)));
+   if(conflicts.length)details.append(make("p","Sobreposição a validar: "+conflicts.map(y=>y.r.title||y.r.contact_name).slice(0,3).join(" · "),"cc-agenda-alert"));
+  }
+  const button=make("button",isBooking?"Abrir negociação":"Editar","cc-neutral");button.type="button";
+  button.onclick=isBooking?()=>window.dispatchEvent(new CustomEvent("caravela-board-open-booking",{detail:{record:x.r}})):()=>openEditor(x.r);
+  row.append(date,details,button);list.append(row);
+ }
+ if(!chosen.length)list.append(make("p","Sem datas registadas para estes filtros.","cc-lead"));
+}
+async function load(){
+ const t=window.CaravelaNativeTransport;if(!t)return;
+ const version=++generation;refresh.disabled=true;add.disabled=true;status.textContent="A consultar Booking e Agenda…";
+ try{
+  const [book,cal]=await Promise.all([t.request("booking","GET"),t.request("agenda","GET")]);
+  if(!book.ok||!cal.ok)throw Error("Dados operacionais indisponíveis");
+  const [b,c]=await Promise.all([book.json(),cal.json()]);if(version!==generation)return;
+  bookings=b.records||[];manual=c.records||[];loaded=true;draw();
+ }catch(e){if(version===generation){loaded=false;list.replaceChildren();status.textContent="Não foi possível consultar a agenda. "+String(e.message||e)}}
+ finally{if(version===generation){refresh.disabled=false;add.disabled=false}}
+}
+for(const el of [year,artist,kind])el.onchange=draw;
+refresh.onclick=()=>void load();
+window.addEventListener("caravela-control-view-opened",e=>{if(e.detail?.view==="agenda")void load()});
+window.addEventListener("caravela-control-booking-updated",()=>{if(!view.hidden)void load();else loaded=false});
+window.addEventListener("caravela-control-signed-out",()=>{generation++;bookings=[];manual=[];loaded=false;list.replaceChildren();editor.replaceChildren();editor.hidden=true;status.textContent="Inicia sessão.";refresh.disabled=false;add.disabled=true});
+})();

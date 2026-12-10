@@ -213,3 +213,39 @@ test("stale booking revision leaves a pending Zoho task unchanged",async()=>{
  assert.equal(sql.prepare("SELECT status FROM control_review_tasks WHERE message_id='995'").get().status,"pending");
  assert.equal(sql.prepare("SELECT COUNT(*) n FROM control_decision_events WHERE operation='crm_booking_v1'").get().n,1);
 });
+
+test("later exact-thread reply is separated, never deleted, while confirmation stays visible",async()=>{
+ insert("1001","venue@example.test","booking","needs_reply");
+ insert("1002","venue@example.test","booking","possible_confirmation");
+ insert("1003","other@example.test","press","needs_reply");
+ insert("1004","venue@example.test","booking","interest");
+ sql.prepare("UPDATE control_mail_signals SET thread_id=? WHERE message_id=?").run("different","1004");
+ sql.prepare("INSERT INTO control_mail_headers(mailbox,folder_kind,message_id,folder_id,from_email,to_json,received_ms,thread_id,first_seen_ms) VALUES (?,?,?,?,?,?,?,?,?)")
+ .run(ADDRESS,"outgoing","1005","12",ADDRESS,JSON.stringify(["venue@example.test"]),1790000001000,"123",1790000001000);
+ await materializeMailReviewTasks(env.ZOHO_DB);
+ const data=await (await call()).json();
+ assert.equal(data.counts.pending,3);
+ assert.equal(data.counts.responded,1);
+ assert.equal(data.counts.pending_total,4);
+ assert.deepEqual(data.tasks.map(x=>x.message_id).sort(),["1002","1003","1004"]);
+ const url=new URL(HOST+"/api/control/mail/review-tasks?scope=responded&page=0");
+ const archived=await handleControl(new Request(url,{headers:{Authorization:"Bearer "+ADMIN}}),env,url);
+ const archive=await archived.json();
+ assert.equal(archive.tasks[0].message_id,"1001");
+ assert.equal(archive.tasks[0].queue_state,"responded");
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM control_review_tasks WHERE status='pending'").get().n,4);
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM control_decision_events").get().n,0);
+});
+test("earlier sends, missing thread, missing timestamp and malformed recipients never hide tasks",async()=>{
+ insert("1011","venue@example.test","booking","needs_reply");
+ insert("1012","venue@example.test","booking","needs_reply");
+ insert("1013","venue@example.test","booking","needs_reply");
+ sql.prepare("UPDATE control_mail_signals SET thread_id=NULL WHERE message_id='1012'").run();
+ sql.prepare("UPDATE control_mail_signals SET message_ms=NULL WHERE message_id='1013'").run();
+ const stmt=sql.prepare("INSERT INTO control_mail_headers(mailbox,folder_kind,message_id,folder_id,from_email,to_json,received_ms,thread_id,first_seen_ms) VALUES (?,?,?,?,?,?,?,?,?)");
+ stmt.run(ADDRESS,"outgoing","1021","12",ADDRESS,JSON.stringify(["venue@example.test"]),1789999999000,"123",1790000001000);
+ stmt.run(ADDRESS,"outgoing","1022","12",ADDRESS,"invalid",1790000001000,"123",1790000001000);
+ await materializeMailReviewTasks(env.ZOHO_DB);
+ const data=await (await call()).json();
+ assert.equal(data.counts.pending,3);assert.equal(data.counts.responded,0);
+});

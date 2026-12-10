@@ -6,7 +6,7 @@
  const mk=(tag,t,cls)=>{const x=document.createElement(tag);if(t!==undefined)x.textContent=String(t);if(cls)x.className=cls;return x};
  const today=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Lisbon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
  const panel=mk("section",undefined,"cc-essential-home");
- panel.append(mk("h2","Prioridades de hoje"),mk("p","Só o trabalho que exige atenção. As oportunidades históricas continuam por confirmar.","cc-lead"));
+ panel.append(mk("h2","Trabalho prioritário"),mk("p","Correspondência, próximos passos e oportunidades verificadas.","cc-lead"));
  const columns=mk("div",undefined,"cc-essential-grid");panel.append(columns);
  let presses=[];
  function linkTo(viewId,title,section=""){const b=mk("button",title,"cc-neutral");b.type="button";
@@ -16,10 +16,12 @@
   };return b}
  const slots={};
  for(const [id,title,viewId,button] of [
-  ["follow","Follow-ups","booking","Abrir Booking"],
+  ["follow","Agir agora","booking","Abrir Booking"],
+  ["waiting","Aguardar resposta","booking","Abrir Booking"],
   ["now","A contactar agora","booking","Ver Festivais e Venues"],
   ["opps","Candidaturas abertas","opportunities","Abrir Radar"],
-  ["press","Imprensa a preparar","press","Abrir Imprensa"]
+  ["press","Imprensa a preparar","press","Abrir Imprensa"],
+  ["finance","Pagamentos a acompanhar","finance","Abrir Finanças"]
  ]){
   const card=mk("section",undefined,"cc-essential-card");
   const heading=mk("div",undefined,"cc-essential-card-head");
@@ -33,7 +35,7 @@
  const zohoQueue=view.querySelector(".cc-review-tasks-home");
  if(zohoQueue)columns.prepend(zohoQueue);
  const archiveDrawer=mk("details",undefined,"cc-home-everything");
- archiveDrawer.append(mk("summary","Mais tarefas: respostas Zoho, arquivo e outras áreas"));
+ archiveDrawer.append(mk("summary","Histórico e tarefas adicionais"));
  // Existing modules are rearranged after scripts have initialised; their
  // asynchronous status updates continue to target the very same DOM nodes.
  for(const selector of [".cc-native-dashboard",".cc-dashboard-attention"]){
@@ -41,13 +43,15 @@
  }
  panel.after(archiveDrawer);
  const statusLine=mk("p","","cc-lead");panel.append(statusLine);
- function item(label,note,viewId,targets=null){
+ function item(label,note,viewId,targets=null,record=null){
   const card=mk("div",undefined,"cc-essential-item");
   card.append(mk("strong",label),mk("small",note));
   if(Array.isArray(targets)&&targets.length){
    const links=mk("div",undefined,"cc-home-press-links");
    for(const area of targets)links.append(linkTo(viewId,area.label,area.key));
    card.append(links);
+  }else if(record?.id&&viewId==="booking"){
+   const open=mk("button","Abrir negociação","cc-neutral");open.type="button";open.onclick=()=>window.dispatchEvent(new CustomEvent("caravela-board-open-booking",{detail:{record}}));card.append(open);
   }else card.append(linkTo(viewId,"Ver detalhes"));
   return card;
  }
@@ -55,7 +59,7 @@
   const max=id==="press"?2:3;
   for(const v of values.slice(0,max))slot.list.append(item(...v));
   if(values.length>max){
-   const more=linkTo(id==="follow"||id==="now"?"booking":id==="press"?"press":"opportunities",
+   const more=linkTo(id==="follow"||id==="waiting"||id==="now"?"booking":id==="press"?"press":id==="finance"?"finance":"opportunities",
     "Ver todos ("+(values.length-max)+" restantes)");
    more.classList.add("cc-essential-more");slot.list.append(more);
   }
@@ -81,8 +85,8 @@
   const t=window.CaravelaNativeTransport;if(!t)return;
   statusLine.textContent="A consultar o trabalho operacional…";
   try{
-   const [book,contacts,archive,opps]=await Promise.all([
-    t.request("booking"),t.request("contacts"),t.request("archive"),t.request("opportunities")
+   const [book,contacts,archive,opps,finance]=await Promise.all([
+    t.request("booking"),t.request("contacts"),t.request("archive"),t.request("opportunities"),t.request("finance").catch(()=>null)
    ]);
    if(!book.ok||!contacts.ok||!opps.ok)throw Error("Dados operacionais indisponíveis");
    const [b,c,o]=await Promise.all([book.json(),contacts.json(),opps.json()]);
@@ -95,24 +99,35 @@
    for(const c0 of c.records||[])merged.set(c0.id,{...merged.get(c0.id),...c0});
    const contactsAll=[...merged.values()],stamp=today();
    const follow=live.filter(x=>["sent_verified","contact_reported","reply_reported","negotiating"].includes(x.stage))
-     .filter(x=>x.due_date||["reply_reported","negotiating"].includes(x.stage))
+     .filter(x=>(x.due_date&&x.due_date<=stamp)||(!x.due_date&&["reply_reported","negotiating"].includes(x.stage)))
      .sort((a,b)=>(a.due_date||"9999").localeCompare(b.due_date||"9999"))
      .map(x=>[x.contact_name+" · "+x.artist,
-      (x.due_date?"Rever "+x.due_date:"Prazo por definir")+" · "+(x.next_step||"Verificar resposta"),"booking"]);
-   fill("follow",follow,"Sem follow-ups operacionais confirmados. As respostas Zoho por rever estão em «Mais tarefas».");
+      (x.due_date?"Rever "+x.due_date:"Prazo por definir")+" · "+(x.next_step||"Verificar resposta"),"booking",null,x]);
+   fill("follow",follow,"Sem follow-ups com prazo vencido ou para hoje.");
+   const waiting=live.filter(x=>x.stage==="sent_verified"&&(!x.due_date||x.due_date>stamp))
+     .sort((a,b)=>(a.due_date||"9999").localeCompare(b.due_date||"9999"))
+     .map(x=>[x.contact_name+" · "+x.artist,x.due_date?"Rever "+x.due_date:"Sem prazo definido","booking",null,x]);
+   fill("waiting",waiting,"Nenhuma proposta com envio verificado à espera de resposta.");
+   if(finance?.ok){
+    const money=await finance.json();
+    const due=(money.records||[]).filter(x=>x.status==="due"&&(!x.due_date||x.due_date<=stamp))
+      .sort((a,b)=>(a.due_date||"9999").localeCompare(b.due_date||"9999"))
+      .map(x=>[x.title,(x.type==="income"?"A receber ":"A pagar ")+new Intl.NumberFormat("pt-PT",{style:"currency",currency:"EUR"}).format(x.amount)+(x.due_date?" · "+x.due_date:" · sem prazo"),"finance"]);
+    fill("finance",due,"Sem movimentos a receber ou pagar com prazo vencido ou por definir.");
+   }else fill("finance",[],"Não foi possível consultar os movimentos financeiros.");
    const board=window.CaravelaBookingBoard?.classify({
-    bookings:live,contacts:contactsAll,actions:arc.actions||[],year:2027,today:stamp
+    bookings:live,contacts:contactsAll,actions:arc.actions||[],year:Number(stamp.slice(0,4))+(stamp.slice(5,7)>="10"?1:0),today:stamp
    });
-   const ready=board?.festival?.now||[];
+   const ready=[...(board?.festival?.late||[]),...(board?.festival?.now||[])];
    fill("now",ready.map(x=>[(x.contact?.name||x.record?.contact_name)+" · "+(x.artists?.join(" + ")||"Banda a escolher"),
-     x.window?.from?"Janela 2027: "+x.window.from+"–"+x.window.to:"Contacto por rever","booking"]),
-     "Nenhuma janela de abordagem a 2027 validada para hoje. Há mais contactos por calendarizar no Booking.");
+     x.window?.from?"Janela: "+x.window.from+"–"+x.window.to:"Contacto por rever","booking"]),
+     "Nenhuma janela de abordagem validada para hoje. Consultar o planeamento em Booking.");
    const opened=(o.records||[]).filter(x=>window.CaravelaOpportunityCheck?.open(x,stamp))
      .sort((a,b)=>a.deadline.localeCompare(b.deadline));
    fill("opps",opened.map(x=>[x.title,x.provider+" · prazo "+x.deadline+" · abertura verificada "+x.open_verified_on,"opportunities"]),
      "Sem candidaturas oficialmente abertas e confirmadas recentemente no Radar.");
    pressSection();
-   statusLine.textContent="Vista resumida. O histórico por verificar não é tratado como negociação confirmada.";
+   statusLine.textContent="Atualizado nesta sessão · histórico separado do trabalho diário.";
   }catch(e){statusLine.textContent="Não foi possível atualizar as prioridades: "+e.message}
  }
  window.addEventListener("caravela-control-press-context",e=>{presses=e.detail||[];pressSection()});

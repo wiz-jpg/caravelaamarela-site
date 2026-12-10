@@ -29,7 +29,7 @@
  const compactHeader=make("div",undefined,"cc-review-tasks-home-header");
  const homeCount=make("span","A verificar…");
  const homeOpen=btn("Abrir fila de revisão",()=>window.CaravelaControlApp?.openView("contacts"));
- compactHeader.append(make("strong","Respostas que precisam de revisão"),homeCount,homeOpen);
+ compactHeader.append(make("strong","Correspondência a rever"),homeCount,homeOpen);
  const homePreviews=make("div",undefined,"cc-review-tasks-home-preview");
  compact.append(compactHeader,homePreviews);
  // Show actionable mail review first; keep transport health accessible
@@ -60,26 +60,36 @@
  filterLabel.append(filter);
  const searchLabel=make("label","Pesquisar remetente ou contacto");
  const search=make("input");search.type="search";search.placeholder="Pesquisar…";search.autocomplete="off";
- searchLabel.append(search);filters.append(filterLabel,searchLabel);
+ searchLabel.append(search);
+ const scopeLabel=make("label","Fila"),scopeSelect=make("select");
+ for(const [key,label] of [["active","A rever"],["responded","Com resposta enviada (verificar)"]]){
+  const option=make("option",label);option.value=key;scopeSelect.append(option);
+ }
+ scopeLabel.append(scopeSelect);filters.append(scopeLabel,filterLabel,searchLabel);
+ searchLabel.firstChild.textContent="Pesquisar nesta página";
+ const pager=make("div",undefined,"cc-review-pagination");
+ const previous=btn("Anterior",()=>{if(page>0){page--;void load()}});
+ const nextPage=btn("Seguinte",()=>{page++;void load()});
+ const pageInfo=make("span","");
+ pager.append(previous,pageInfo,nextPage);
  const info=make("p","A aguardar ligação privada.","cc-lead");
  info.setAttribute("role","status");info.setAttribute("aria-live","polite");
  const items=make("div",undefined,"cc-review-tasks-items");
  const foot=make("p","Rever a mensagem original no Zoho. Um sinal não comprova uma proposta aceite, recusa definitiva, autorização de envio ou data acordada.","cc-lead");
- panel.append(heading,filters,info,items,foot);
+ panel.append(heading,filters,info,items,pager,foot);
  // Keep urgent Zoho work visible above the contact directory. Other
  // reconciliation tools live in collapsed drawers further down the page.
  contacts.querySelector(".cc-panel-head")?.after(panel);
- let loading=false,lastData=null;
+ let loading=false,lastData=null,page=0,reloadRequested=false,sessionVersion=0,focusTaskId="";
  const priorityName=x=>["needs_reply","possible_confirmation"].includes(x)?"Rever primeiro":"Rever";
  const association=x=>x.association==="unique_candidate"?"Ficha candidata por email exato":
   x.association==="shared_email"?"Email partilhado: escolher entidade manualmente":
   x.association==="restricted"?"Contacto com restrições — não contactar automaticamente":
   "Identidade por confirmar";
- function openTask(task){
-  filter.value="all";search.value="";drawQueue();
+ async function openTask(task){
+  filter.value="all";search.value="";scopeSelect.value="active";page=0;focusTaskId=task.message_id;
   window.CaravelaControlApp?.openView("contacts");
-  const row=[...items.children].find(x=>x.dataset?.messageId===task.message_id);
-  row?.scrollIntoView({behavior:"smooth",block:"center"});
+  void load();
  }
  async function decide(task,status){
   const verb=status==="reviewed"?"Concluir a revisão":"Descartar este sinal";
@@ -252,6 +262,7 @@
   top.append(make("strong",task.external_email||"Remetente desconhecido"),
     make("span",signals[task.signal]||"Sinal por rever","cc-review-task-signal"));
   article.append(top);
+  if(task.queue_state==="responded")article.append(make("p","Foi indexado um envio posterior para o mesmo interlocutor nesta conversa. Confirma se a questão ficou efetivamente resolvida.","cc-lead"));
   const desc=[topics[task.topic]||"Outro",priorityName(task.signal),
    date(task.message_ms||task.created_ms),association(task)];
   article.append(make("p",desc.join(" · "),"cc-lead"),
@@ -285,29 +296,27 @@
  }
  function drawQueue(){
   if(!lastData)return;
-  const data=lastData,count=data.counts?.pending||0;
+  const data=lastData,count=(data.scope==="responded"?data.counts?.responded:data.counts?.pending)||0;
   const term=search.value.trim().toLocaleLowerCase("pt-PT");
   const visible=(data.tasks||[]).filter(x=>
    (filter.value==="all"||x.signal===filter.value)&&
    (!term||[x.external_email,...(x.matches||[]).map(m=>m.name)]
      .some(y=>String(y||"").toLocaleLowerCase("pt-PT").includes(term))));
   items.replaceChildren();
-  info.textContent=count+" tarefa"+(count===1?"":"s")+" pendente"+(count===1?"":"s")+
-    " · "+(data.counts?.reviewed||0)+" revistas · "+(data.counts?.dismissed||0)+
-    " descartadas · "+visible.length+" apresentada"+(visible.length===1?"":"s")+
-    ". Sem prazos ou responsáveis presumidos.";
-  if(!visible.length){
-    items.append(make("p",count?"Nenhuma tarefa corresponde ao filtro.":"Sem tarefas pendentes nesta altura.","cc-lead"));
-  }else{
-    for(const task of visible)items.append(taskCard(task));
-    if(count>data.tasks.length)items.append(make("p","A mostrar as primeiras "+data.tasks.length+
-      " tarefas; conclui algumas e atualiza para ver as restantes.","cc-lead"));
-  }
+  info.textContent=(data.counts?.pending||0)+" a rever · "+(data.counts?.responded||0)+
+    " com envio posterior · "+(data.counts?.reviewed||0)+" revistas · "+(data.counts?.dismissed||0)+
+    " descartadas. Um envio não comprova resolução.";
+  const totalPages=Math.max(1,Math.ceil(count/(data.page_size||80)));
+  pageInfo.textContent="Página "+(data.page+1)+" de "+totalPages;
+  previous.disabled=data.page===0||loading;
+  nextPage.disabled=data.page+1>=totalPages||loading;
+  if(!visible.length)items.append(make("p",count?"Nenhuma tarefa corresponde ao filtro nesta página.":"Sem tarefas nesta fila.","cc-lead"));
+  else for(const task of visible)items.append(taskCard(task));
  }
- filter.onchange=drawQueue;search.oninput=drawQueue;
+ filter.onchange=drawQueue;search.oninput=drawQueue;scopeSelect.onchange=()=>{page=0;void load()};
  function renderHome(data){
   const count=data.counts?.pending||0;
-  homeCount.textContent=count+" pendente"+(count===1?"":"s");
+  homeCount.textContent=count+" a rever"+(data.counts?.responded?" · "+data.counts.responded+" com envio posterior":"");
   homePreviews.replaceChildren();
   const preview=(data.tasks||[]).slice().sort((a,b)=>
    (priorities[a.signal]??4)-(priorities[b.signal]??4)||
@@ -322,14 +331,16 @@
   }
   if(count>preview.length)homePreviews.append(make("small","+"+(count-preview.length)+" mensagens por rever; classificações automáticas, não confirmações"));
  }
- function render(data){lastData=data;renderHome(data);drawQueue()}
+ function render(data){lastData=data;if(data.scope==="active"&&data.page===0)renderHome(data);drawQueue();if(focusTaskId){const row=[...items.children].find(x=>x.dataset?.messageId===focusTaskId);if(row){focusTaskId="";row.scrollIntoView({behavior:"smooth",block:"center"})}}}
  async function load(){
-  if(loading)return;
+  if(loading){reloadRequested=true;return}
   const transport=window.CaravelaMailReviewTasks;
   if(!transport){info.textContent="A aguardar sessão privada.";return}
-  loading=true;refresh.disabled=true;
+  loading=true;refresh.disabled=true;const version=sessionVersion,requestedScope=scopeSelect.value,requestedPage=page;
   try{
-    const response=await transport.list(),data=await response.json();
+    const response=await transport.list(requestedScope,requestedPage),data=await response.json();
+    if(version!==sessionVersion)return;
+    if(requestedScope!==scopeSelect.value||requestedPage!==page){reloadRequested=true;return}
     if(response.status===403){
       homeCount.textContent="Acesso reservado a gestores";
       info.textContent="Esta fila exige perfil de gestor ou administrador.";
@@ -341,11 +352,15 @@
       lastData=null;items.replaceChildren();homePreviews.replaceChildren();return;
     }
     if(!response.ok||!data.ok)throw Error(data.error||"Não foi possível carregar.");
+    const total=(data.scope==="responded"?data.counts?.responded:data.counts?.pending)||0;
+    if(page>0&&page*(data.page_size||80)>=total){page=Math.max(0,Math.ceil(total/(data.page_size||80))-1);reloadRequested=true;return}
+    if(data.scope!=="active"||data.page!==0){const active=await transport.list("active",0);const homeData=await active.json();if(version!==sessionVersion)return;if(homeData.ok)renderHome(homeData)}
     render(data);
   }catch(err){
+    if(version!==sessionVersion)return;
     homeCount.textContent="Fila temporariamente indisponível";
     info.textContent="Não foi possível consultar as tarefas: "+err.message;
-  }finally{loading=false;refresh.disabled=false}
+  }finally{loading=false;refresh.disabled=false;if(lastData)drawQueue();if(reloadRequested){reloadRequested=false;void load()}}
  }
  window.addEventListener("caravela-control-view-opened",e=>{
   if(["dashboard","contacts"].includes(e.detail?.view))void load();
@@ -353,7 +368,7 @@
  window.addEventListener("caravela-control-authenticated",()=>void load());
  window.addEventListener("caravela-control-token-ready",()=>void load());
  window.addEventListener("caravela-control-signed-out",()=>{
-  lastData=null;homeCount.textContent="Sessão terminada";
+  sessionVersion++;reloadRequested=false;focusTaskId="";lastData=null;page=0;scopeSelect.value="active";homeCount.textContent="Sessão terminada";
   homePreviews.replaceChildren();items.replaceChildren();
   info.textContent="Inicia sessão para consultar as tarefas.";
  });

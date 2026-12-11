@@ -1,7 +1,7 @@
 name: Caravela Control Preview Safety Tests
 on:
   push:
-    branches: [feature/zoho-mail-readonly-oauth, feature/control-v4-operational, feature/control-operational-import, feature/control-sync-bridge, feature/control-stability-review, feature/control-practical-ui, feature/control-mail-triage, feature/control-operating-system]
+    branches: [feature/zoho-mail-readonly-oauth, feature/control-v4-operational, feature/control-operational-import, feature/control-sync-bridge, feature/control-stability-review, feature/control-practical-ui, feature/control-mail-triage, feature/control-operating-system, feature/control-workflow-followthrough]
     paths:
       - '_worker.js'
       - 'control-*.js'

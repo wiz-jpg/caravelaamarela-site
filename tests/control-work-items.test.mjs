@@ -84,3 +84,26 @@ test("Gmail bridge creates a source-bound task once and cannot auto-complete",as
  const replay=await processBridge(env,[head,request,dup,rejected]);
  assert.equal(replay.summary.review,2);assert.equal(sql.prepare("SELECT COUNT(*) n FROM control_decision_events WHERE operation='crm_work_item_v1'").get().n,1);
 });
+
+test("Gmail task context advances with exact evidence and prior values, never overwriting human ownership",async()=>{
+ const head=["update_id","created_at","kind","operation","record_json","evidence_reference"],stamp="2026-12-11T00:00:00Z";
+ const ref="gmail:abcdef1234567890",firstVersion="abcdef1234567891",secondVersion="abcdef1234567892",thirdVersion="abcdef1234567893";
+ const link=id=>"https://mail.google.com/mail/u/0/#all/"+id;
+ const initial=task({source_ref:ref,source_version:firstVersion,evidence_reference:link(firstVersion),status:"action"});
+ const row=(op,r)=>[crypto.randomUUID(),stamp,"work_items",op,JSON.stringify(r),r.evidence_reference||"Source"];
+ const first=row("create",initial);
+ assert.equal((await processBridge(env,[head,first])).created,1);
+ let current=(await (await call("native/work_items")).json()).records[0];
+ const human=await call("native/work_items","PATCH",{...current,owner:"Sérgio",notes:"Human note"});
+ assert.equal(human.status,200);
+ current=(await human.json()).record;
+ const patch={id:crypto.randomUUID(),source_ref:ref,expected:{source_version:firstVersion,evidence_reference:link(firstVersion),next_step:initial.next_step,status:"action"},source_version:secondVersion,evidence_reference:link(secondVersion),next_step:"Review latest reply",status:"decision"};
+ const second=row("patch",patch);
+ assert.equal((await processBridge(env,[head,first,second])).patched,1);
+ const latest=(await (await call("native/work_items")).json()).records[0];
+ assert.equal(latest.owner,"Sérgio");assert.equal(latest.notes,"Human note");assert.equal(latest.next_step,"Review latest reply");
+ const unsafe=row("patch",{...patch,id:crypto.randomUUID(),source_version:thirdVersion,evidence_reference:link(thirdVersion),owner:"Ana"});
+ const stale=row("patch",{...patch,id:crypto.randomUUID(),source_version:thirdVersion,evidence_reference:link(thirdVersion)});
+ const rejected=await processBridge(env,[head,first,second,unsafe,stale]);assert.equal(rejected.summary.review,2);
+ assert.equal((await (await call("native/work_items")).json()).records[0].source_version,secondVersion);
+});

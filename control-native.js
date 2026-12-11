@@ -604,7 +604,7 @@ export async function handleNative(request,env,url,route,{canRead=false,canWrite
     const found=before.find(x=>x.id===id);
     if(kind==="work_items"){
       if(request.method==="PATCH"&&(!found||input.id!==id||found.source_ref!==record.source_ref))return fail("work_source_immutable",409);
-      if(bridgeCreate&&(record.status==="done"||!/^gmail:/.test(record.source_ref)))return fail("bridge_work_requires_review",422);
+      if((bridgeCreate||actor==="sheets_bridge")&&(record.status==="done"||!/^gmail:/.test(record.source_ref)))return fail("bridge_work_requires_review",422);
       if(record.source_ref&&!record.source_ref.startsWith("gmail:")){
         const [type,sourceId]=record.source_ref.split(":");
         if(type==="mail"){

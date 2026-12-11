@@ -28,8 +28,8 @@
  const compact=make("section",undefined,"cc-review-tasks-home");
  const compactHeader=make("div",undefined,"cc-review-tasks-home-header");
  const homeCount=make("span","A verificar…");
- const homeOpen=btn("Abrir fila de revisão",()=>window.CaravelaControlApp?.openView("contacts"));
- compactHeader.append(make("strong","Correspondência a rever"),homeCount,homeOpen);
+ const homeOpen=btn("Ver emails",()=>window.CaravelaControlApp?.openView("contacts"));
+ compactHeader.append(make("strong","Emails a rever"),homeCount,homeOpen);
  const homePreviews=make("div",undefined,"cc-review-tasks-home-preview");
  compact.append(compactHeader,homePreviews);
  // Show actionable mail review first; keep transport health accessible
@@ -44,8 +44,8 @@
  const panel=make("section",undefined,"cc-review-tasks-panel");
  const heading=make("div",undefined,"cc-review-tasks-heading");
  const left=make("div");
- left.append(make("h2","Tarefas pendentes de validação"),
-  make("p","Mensagens do Zoho classificadas por regras. As prioridades são apenas de leitura e verificação; nunca são prazos de resposta nem negócios confirmados.","cc-lead"));
+ left.append(make("h2","Emails a rever"),
+  make("p","Confirma a mensagem original antes de responder ou registar uma decisão.","cc-lead"));
  const refresh=btn("Atualizar fila",()=>void load());
  heading.append(left,refresh);
  const filters=make("div",undefined,"cc-review-task-filters");
@@ -316,11 +316,11 @@
  filter.onchange=drawQueue;search.oninput=drawQueue;scopeSelect.onchange=()=>{page=0;void load()};
  function renderHome(data){
   const count=data.counts?.pending||0;
-  homeCount.textContent=count+" a rever"+(data.counts?.responded?" · "+data.counts.responded+" com envio posterior":"");
+  homeCount.textContent=count?String(count):"0";
   homePreviews.replaceChildren();
   const preview=(data.tasks||[]).slice().sort((a,b)=>
    (priorities[a.signal]??4)-(priorities[b.signal]??4)||
-   (b.message_ms||b.created_ms||0)-(a.message_ms||a.created_ms||0)).slice(0,3);
+   (b.message_ms||b.created_ms||0)-(a.message_ms||a.created_ms||0)).slice(0,2);
   if(!count){homePreviews.append(make("p","Sem mensagens a validar.","cc-lead"));return}
   for(const task of preview){
     const name=task.association==="unique_candidate"&&task.matches?.[0]?
@@ -329,7 +329,7 @@
     button.title="Abrir esta tarefa na fila de revisão; não altera estados comerciais";
     homePreviews.append(button);
   }
-  if(count>preview.length)homePreviews.append(make("small","+"+(count-preview.length)+" mensagens por rever; classificações automáticas, não confirmações"));
+  if(count>preview.length)homePreviews.append(make("small","+"+(count-preview.length)+" na fila de revisão"));
  }
  function render(data){lastData=data;if(data.scope==="active"&&data.page===0)renderHome(data);drawQueue();if(focusTaskId){const row=[...items.children].find(x=>x.dataset?.messageId===focusTaskId);if(row){focusTaskId="";row.scrollIntoView({behavior:"smooth",block:"center"})}}}
  async function load(){

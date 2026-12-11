@@ -6,46 +6,69 @@
  const mk=(tag,t,cls)=>{const x=document.createElement(tag);if(t!==undefined)x.textContent=String(t);if(cls)x.className=cls;return x};
  const today=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Lisbon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
  const panel=mk("section",undefined,"cc-essential-home");
- panel.append(mk("h2","Trabalho prioritário"),mk("p","Correspondência, próximos passos e oportunidades verificadas.","cc-lead"));
- const columns=mk("div",undefined,"cc-essential-grid");panel.append(columns);
+ const columns=mk("div",undefined,"cc-essential-grid cc-daily-list");
+ const heading=mk("h2","A fazer");
+ const emptyToday=mk("p","A consultar prioridades…","cc-daily-empty");
+ emptyToday.setAttribute("role","status");
+ const later=mk("details",undefined,"cc-daily-later");
+ const laterLabel=mk("summary","Acompanhar e planear");
+ const laterList=mk("div",undefined,"cc-daily-list");
+ later.append(laterLabel,laterList);
+ panel.append(heading,columns,emptyToday,later);
  let presses=[];
  function linkTo(viewId,title,section=""){const b=mk("button",title,"cc-neutral");b.type="button";
   b.onclick=()=>{window.CaravelaControlApp?.openView(viewId);
+   if(viewId==="booking")window.dispatchEvent(
+     new CustomEvent("caravela-booking-phase",{detail:{phase:section||"ongoing"}}));
    if(viewId==="press"&&section)window.dispatchEvent(
      new CustomEvent("caravela-press-focus-region",{detail:{key:section}}));
   };return b}
  const slots={};
  for(const [id,title,viewId,button] of [
-  ["follow","Agir agora","booking","Abrir Booking"],
-  ["waiting","Aguardar resposta","booking","Abrir Booking"],
-  ["now","A contactar agora","booking","Ver Festivais e Venues"],
-  ["opps","Candidaturas abertas","opportunities","Abrir Radar"],
-  ["press","Imprensa a preparar","press","Abrir Imprensa"],
-  ["finance","Pagamentos a acompanhar","finance","Abrir Finanças"],
-  ["calendar","Próximos compromissos e revisões","agenda","Abrir Agenda"],
-  ["network","Rede estratégica","other-contacts","Abrir Rede"]
+  ["follow","Booking · próximas ações","booking","Ver Booking"],
+  ["calendar","Agenda · próximos 7 dias","agenda","Ver agenda"],
+  ["finance","Pagamentos pendentes","finance","Ver finanças"],
+  ["opps","Candidaturas abertas","opportunities","Ver candidaturas"],
+  ["press","Imprensa a preparar","press","Ver imprensa"],
+  ["waiting","À espera de resposta","booking","Ver Booking"],
+  ["now","A contactar","booking","Ver contactos"],
+  ["network","Rede estratégica","other-contacts","Ver rede"]
  ]){
   const card=mk("section",undefined,"cc-essential-card");
   const heading=mk("div",undefined,"cc-essential-card-head");
-  heading.append(mk("h3",title),linkTo(viewId,button));
+  heading.append(mk("h3",title),linkTo(viewId,button,id==="now"?"contact":""));
   const count=mk("span","","cc-essential-count"),list=mk("div",undefined,"cc-essential-items");
-  card.append(heading,count,list);columns.append(card);slots[id]={count,list};
+  card.dataset.taskGroup=id;
+  card.hidden=true;
+  card.append(heading,count,list);
+  (["follow","calendar","finance","opps","press"].includes(id)?columns:laterList).append(card);
+  slots[id]={count,list,card,size:0};
  }
  view.querySelector(".cc-panel-head")?.after(panel);
  // Incoming Zoho messages are genuine fresh signals and must not be hidden
  // behind the archive. Preserve the existing queue component and callbacks.
  const zohoQueue=view.querySelector(".cc-review-tasks-home");
  if(zohoQueue)columns.prepend(zohoQueue);
+ const technical=zohoQueue?.querySelector(".cc-zoho-health-drawer");
+ if(technical)document.getElementById("cc-view-sources")?.append(technical);
  const archiveDrawer=mk("details",undefined,"cc-home-everything");
- archiveDrawer.append(mk("summary","Histórico e tarefas adicionais"));
+ archiveDrawer.append(mk("summary","Histórico e ferramentas de revisão"));
  // Existing modules are rearranged after scripts have initialised; their
  // asynchronous status updates continue to target the very same DOM nodes.
  for(const selector of [".cc-native-dashboard",".cc-dashboard-attention"]){
   const node=view.querySelector(selector);if(node)archiveDrawer.append(node);
  }
  panel.after(archiveDrawer);
- const statusLine=mk("p","","cc-lead");panel.append(statusLine);
- function item(label,note,viewId,targets=null,record=null){
+ const statusLine=mk("p","","cc-daily-status");statusLine.setAttribute("role","status");panel.append(statusLine);
+ function updateSummary(){
+  const primary=["follow","calendar","finance","opps","press"];
+  const actionable=primary.reduce((sum,key)=>sum+slots[key].size,0);
+  emptyToday.hidden=actionable>0;
+  emptyToday.textContent="Sem outras tarefas registadas nestas áreas para já.";
+  const upcoming=["waiting","now","network"].reduce((sum,key)=>sum+slots[key].size,0);
+  laterLabel.textContent="Acompanhar e planear"+(upcoming?" · "+upcoming:"");
+ }
+ function item(label,note,viewId,targets=null,record=null,phase=""){
   const card=mk("div",undefined,"cc-essential-item");
   card.append(mk("strong",label),mk("small",note));
   if(Array.isArray(targets)&&targets.length){
@@ -54,18 +77,21 @@
    card.append(links);
   }else if(record?.id&&viewId==="booking"){
    const open=mk("button","Abrir negociação","cc-neutral");open.type="button";open.onclick=()=>window.dispatchEvent(new CustomEvent("caravela-board-open-booking",{detail:{record}}));card.append(open);
-  }else card.append(linkTo(viewId,"Ver detalhes"));
+  }else card.append(linkTo(viewId,"Ver detalhes",phase));
   return card;
  }
- function fill(id,values,empty){const slot=slots[id];slot.list.replaceChildren();slot.count.textContent=values.length?values.length+" itens":"";
-  const max=id==="press"?2:3;
-  for(const v of values.slice(0,max))slot.list.append(item(...v));
+ function fill(id,values,empty){const slot=slots[id];slot.list.replaceChildren();slot.count.textContent=values.length?String(values.length):"";
+  slot.size=values.length;
+  slot.card.hidden=values.length===0;
+  const max=2;
+  for(const v of values.slice(0,max))slot.list.append(item(v[0],v[1],v[2],v[3],v[4],id==="now"?"contact":""));
   if(values.length>max){
    const more=linkTo(id==="follow"||id==="waiting"||id==="now"?"booking":id==="press"?"press":id==="finance"?"finance":id==="calendar"?"agenda":id==="network"?"other-contacts":"opportunities",
-    "Ver todos ("+(values.length-max)+" restantes)");
+    "Ver todos ("+(values.length-max)+" restantes)",id==="now"?"contact":"");
    more.classList.add("cc-essential-more");slot.list.append(more);
   }
   if(!values.length)slot.list.append(mk("p",empty,"cc-lead"));
+  updateSummary();
  }
  function pressSection(){
   const items=[];
@@ -85,7 +111,9 @@
  }
  async function load(){
   const t=window.CaravelaNativeTransport;if(!t)return;
-  statusLine.textContent="A consultar o trabalho operacional…";
+  statusLine.textContent="A consultar prioridades…";
+  emptyToday.hidden=true;
+  const unavailable=[];
   try{
    const [book,contacts,archive,opps,finance,agenda]=await Promise.all([
     t.request("booking"),t.request("contacts"),t.request("archive"),t.request("opportunities"),t.request("finance").catch(()=>null),t.request("agenda").catch(()=>null)
@@ -116,7 +144,7 @@
       .sort((a,b)=>(a.due_date||"9999").localeCompare(b.due_date||"9999"))
       .map(x=>[x.title,(x.type==="income"?"A receber ":"A pagar ")+new Intl.NumberFormat("pt-PT",{style:"currency",currency:"EUR"}).format(x.amount)+(x.due_date?" · "+x.due_date:" · sem prazo"),"finance"]);
     fill("finance",due,"Sem movimentos a receber ou pagar com prazo vencido ou por definir.");
-   }else fill("finance",[],"Não foi possível consultar os movimentos financeiros.");
+   }else {fill("finance",[],"Não foi possível consultar os movimentos financeiros.");unavailable.push("Finanças")}
    if(agenda?.ok){
     const cal=await agenda.json();
     const horizon=new Date(stamp+"T00:00:00Z");horizon.setUTCDate(horizon.getUTCDate()+7);
@@ -125,7 +153,7 @@
       .sort((a,b)=>a.start_date.localeCompare(b.start_date))
       .map(x=>[x.title+" · "+x.artist,x.start_date+(x.notes?" · "+x.notes.split("Gmail:")[0].slice(0,160):""),"agenda"]);
     fill("calendar",upcoming,"Sem compromissos próximos ou revisões vencidas registados.");
-   }else fill("calendar",[],"Agenda indisponível.");
+   }else {fill("calendar",[],"Agenda indisponível.");unavailable.push("Agenda")}
    const partners=(c.records||[]).filter(x=>x.network_priority==="high"&&["artist_exchange","international_agency","strategic_partner"].includes(x.network_role))
     .sort((a,b)=>String(a.name).localeCompare(String(b.name),"pt-PT"))
     .map(x=>[x.name,x.next_step||x.network_goal||"Acompanhar oportunidade","other-contacts"]);
@@ -142,12 +170,14 @@
    fill("opps",opened.map(x=>[x.title,x.provider+" · prazo "+x.deadline+" · abertura verificada "+x.open_verified_on,"opportunities"]),
      "Sem candidaturas oficialmente abertas e confirmadas recentemente no Radar.");
    pressSection();
-   statusLine.textContent="Atualizado nesta sessão · histórico separado do trabalho diário.";
-  }catch(e){statusLine.textContent="Não foi possível atualizar as prioridades: "+e.message}
+   if(!archive.ok)unavailable.push("Histórico");
+   statusLine.textContent=unavailable.length?"Informação por consultar: "+unavailable.join(", ")+".":"";
+   if(unavailable.length)emptyToday.hidden=true;
+  }catch(e){statusLine.textContent="Não foi possível consultar todas as prioridades. Os dados guardados permanecem nas respetivas áreas.";emptyToday.hidden=true}
  }
  window.addEventListener("caravela-control-press-context",e=>{presses=e.detail||[];pressSection()});
  for(const ev of ["caravela-control-token-ready","caravela-control-authenticated","caravela-control-booking-updated","caravela-control-contacts-updated","caravela-control-agenda-updated","caravela-control-bridge-updated"])
   window.addEventListener(ev,()=>{if(!view.hidden)void load()});
  window.addEventListener("caravela-control-view-opened",e=>{if(e.detail?.view==="dashboard")void load()});
- window.addEventListener("caravela-control-signed-out",()=>{for(const id of Object.keys(slots))fill(id,[],"Inicia sessão");statusLine.textContent="Sessão terminada"});
+ window.addEventListener("caravela-control-signed-out",()=>{for(const id of Object.keys(slots))fill(id,[],"Inicia sessão");emptyToday.hidden=true;statusLine.textContent="Sessão terminada"});
 })();

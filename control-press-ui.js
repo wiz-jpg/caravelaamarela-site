@@ -13,17 +13,29 @@
  const all=mk("section",undefined,"cc-press-workspace");
  const otherBox=mk("section",undefined,"cc-other-contact-workspace");
  const headline=mk("div",undefined,"cc-press-head");
- headline.append(mk("h2","Imprensa e campanhas"),
-  mk("p","Contactos de imprensa organizados por localização e planos ligados a concertos ou lançamentos. Sugestões exigem verificação editorial.","cc-lead"));
+ headline.append(mk("h2","Campanhas e divulgação"));
  const newPlan=mk("button","+ Plano de imprensa","cc-primary");newPlan.type="button";headline.append(newPlan);
  const campaigns=mk("div",undefined,"cc-press-plans"),suggestions=mk("div",undefined,"cc-press-suggestions");
  const pressSearch=mk("input");pressSearch.type="search";pressSearch.placeholder="Pesquisar meios, localidade, região…";
  pressSearch.setAttribute("aria-label","Pesquisar imprensa");
  const pressDirectory=mk("div",undefined,"cc-contact-directory");
  const planForm=mk("section",undefined,"cc-press-plan-editor");planForm.hidden=true;
- all.append(headline,planForm,mk("h3","Campanhas e lembretes"),campaigns,
-  mk("h3","Sugestões para concertos e lançamentos"),suggestions,
-  mk("h3","Contactos de imprensa"),pressSearch,pressDirectory);
+ const pressTabs=mk("div",undefined,"cc-phase-tabs"),campaignPage=mk("div"),directoryPage=mk("div");
+ pressTabs.setAttribute("role","group");pressTabs.setAttribute("aria-label","Área de imprensa");
+ const campaignTab=mk("button","Campanhas","cc-neutral"),directoryTab=mk("button","Contactos de imprensa","cc-neutral");
+ campaignTab.type=directoryTab.type="button";
+ function showPress(which){
+  campaignPage.hidden=which!=="campaigns";directoryPage.hidden=which!=="directory";
+  campaignTab.setAttribute("aria-pressed",String(which==="campaigns"));directoryTab.setAttribute("aria-pressed",String(which==="directory"));
+  newPlan.hidden=which!=="campaigns";
+ }
+ campaignTab.onclick=()=>showPress("campaigns");directoryTab.onclick=()=>showPress("directory");
+ pressTabs.append(campaignTab,directoryTab);
+ const suggestionDrawer=mk("details",undefined,"cc-board-secondary");
+ suggestionDrawer.append(mk("summary","Sugestões para concertos e lançamentos"),suggestions);
+ campaignPage.append(planForm,campaigns,suggestionDrawer);
+ directoryPage.append(pressSearch,pressDirectory);
+ all.append(headline,pressTabs,campaignPage,directoryPage);showPress("campaigns");
  press.querySelector(".cc-panel-head")?.after(all);
  const otherSearch=mk("input");otherSearch.type="search";otherSearch.placeholder="Pesquisar artista, serviço, marca, instituição, parceria…";
  const otherDirectory=mk("div",undefined,"cc-contact-directory");
@@ -114,7 +126,7 @@
  }
  function focusPressRegion(key){
   if(!key)return;
-  window.CaravelaControlApp?.openView("press");
+  window.CaravelaControlApp?.openView("press");showPress("directory");
   pressSearch.value="";
   openedRegions.add(key);
   directory(pressDirectory,"press","");

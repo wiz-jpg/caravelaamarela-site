@@ -20,14 +20,14 @@
     '<button type="button" data-view="dashboard"><span class="cc-nav-symbol">◫</span><span class="cc-nav-text">Início</span></button>' +
     '<button type="button" data-view="booking" data-min-role="manager"><span class="cc-nav-symbol">◇</span><span class="cc-nav-text">Booking</span></button>' +
     '<button type="button" data-view="agenda" data-min-role="manager"><span class="cc-nav-symbol">▦</span><span class="cc-nav-text">Agenda</span></button>' +
-    '<button type="button" data-view="artists" data-min-role="admin"><span class="cc-nav-symbol">♧</span><span class="cc-nav-text">Artistas</span></button>' +
+    '<button type="button" data-view="contacts" data-min-role="manager"><span class="cc-nav-symbol">✉</span><span class="cc-nav-text">Emails e contactos</span></button>' +
     '<button type="button" data-view="press" data-min-role="manager"><span class="cc-nav-symbol">▤</span><span class="cc-nav-text">Imprensa</span></button>' +
-    '<details class="cc-nav-more"><summary><span class="cc-nav-symbol">◎</span><span class="cc-nav-text">Rede</span></summary>' +
-    '<button type="button" data-view="contacts" data-min-role="manager"><span class="cc-nav-symbol">▤</span><span class="cc-nav-text">Contactos e emails</span></button>' +
+    '<details class="cc-nav-more" data-min-role="manager"><summary><span class="cc-nav-symbol">◎</span><span class="cc-nav-text">Gestão</span></summary>' +
     '<button type="button" data-view="other-contacts" data-min-role="manager"><span class="cc-nav-symbol">▣</span><span class="cc-nav-text">Rede de contactos</span></button>' +
-    '<button type="button" data-view="partnerships" data-min-role="manager"><span class="cc-nav-symbol">◎</span><span class="cc-nav-text">Parcerias</span></button></details>' +
+    '<button type="button" data-view="partnerships" data-min-role="manager"><span class="cc-nav-symbol">◎</span><span class="cc-nav-text">Parcerias</span></button>' +
     '<button type="button" data-view="opportunities" data-min-role="manager"><span class="cc-nav-symbol">⌕</span><span class="cc-nav-text">Oportunidades</span></button>' +
     '<button type="button" data-view="finance" data-min-role="manager"><span class="cc-nav-symbol">€</span><span class="cc-nav-text">Finanças</span></button>' +
+    '<button type="button" data-view="artists" data-min-role="admin"><span class="cc-nav-symbol">♧</span><span class="cc-nav-text">Artistas</span></button></details>' +
     '<details class="cc-nav-admin" data-min-role="admin"><summary><span class="cc-nav-symbol">⚙</span><span class="cc-nav-text">Administração</span></summary>' +
     '<button type="button" data-view="communications" data-min-role="admin"><span class="cc-nav-symbol">✉</span><span class="cc-nav-text">Comunicações · Zoho</span></button>' +
     '<button type="button" data-view="sources" data-min-role="admin"><span class="cc-nav-symbol">▥</span><span class="cc-nav-text">Dados e backups</span></button>' +
@@ -50,19 +50,20 @@
   const top = document.createElement("header");
   top.className = "cc-topbar";
   top.innerHTML =
-    '<div><small>Caravela Amarela · Gestão interna</small><h1 id="cc-page-title">Visão geral</h1></div>' +
-    '<div class="cc-top-meta"><span class="cc-dot" aria-hidden="true"></span><span>Preview protegido</span></div>';
+    '<div><small>Caravela Amarela</small><h1 id="cc-page-title">Início</h1></div>' +
+    '<div class="cc-top-meta"><span id="cc-today-label"></span></div>';
+  top.querySelector("#cc-today-label").textContent=new Intl.DateTimeFormat("pt-PT",{dateStyle:"long",timeZone:"Europe/Lisbon"}).format(new Date());
   main.prepend(top);
   const views = document.createElement("div");
   views.id = "cc-views";
   top.after(views);
   const viewInfo = [
-    ["dashboard", "Início", "Prioridades do dia, follow-ups, oportunidades e estado dos artistas."],
+    ["dashboard", "Início", "O que precisa da tua atenção."],
     ["press", "Imprensa", "Meios de comunicação, campanhas de lançamento e divulgação de concertos."],
-    ["other-contacts", "Outros contactos", "Parcerias e outras entidades, por tipo. Os promotores ficam no Booking."],
-    ["contacts", "Base completa de contactos", "Todas as fichas, histórico, janelas e restrições."],
+    ["other-contacts", "Rede de contactos", "Artistas, agências, serviços e outras relações."],
+    ["contacts", "Emails e contactos", "Rever mensagens ou pesquisar uma ficha."],
     ["booking", "Booking", "Programação por ano, festivais e venues."],
-    ["agenda", "Agenda", "Datas e prazos registados no Booking. Não inclui disponibilidades não registadas."],
+    ["agenda", "Agenda", "Concertos, compromissos e indisponibilidades registadas."],
     ["opportunities", "Oportunidades", "Apoios à internacionalização, candidaturas e showcases."],
     ["artists", "Artistas", "Projetos, condições e histórico das fichas originais."],
     ["finance", "Finanças", "Comissões, serviços, despesas e valores a receber — apenas movimentos registados."],
@@ -85,6 +86,7 @@
     const lead = document.createElement("p");
     lead.className = "cc-lead";
     lead.textContent = description;
+    h.classList.add("cc-visually-hidden");
     header.append(h, lead);
     section.appendChild(header);
     views.appendChild(section);
@@ -99,6 +101,8 @@
     '<button type="button" class="cc-primary" data-open="booking">Abrir booking</button>' +
     '<button type="button" class="cc-neutral" data-open="contacts">Pesquisar contactos</button>' +
     '<button type="button" class="cc-neutral" data-open="finance">Ver finanças</button>';
+  // Redundant shortcuts are replaced by the daily list and sidebar.
+  actionRow.hidden=true;
   dashboard.appendChild(actionRow);
   const brief = document.createElement("div");
   brief.id = "cc-dashboard-brief";
@@ -229,8 +233,9 @@
     const permitted = side.querySelector(`button[data-view="${view}"]`);
     const requirement = permitted?.dataset.minRole;
     if (requirement && (rank[currentUser?.role] || 0) < rank[requirement]) return;
-    if(permitted?.closest("details.cc-nav-admin"))permitted.closest("details.cc-nav-admin").open=true;
-    if(permitted?.closest("details.cc-nav-more"))permitted.closest("details.cc-nav-more").open=true;
+    for(const group of side.querySelectorAll("details.cc-nav-admin,details.cc-nav-more")){
+      group.open=!!permitted&&group.contains(permitted);
+    }
     const changing=active!==view;
     active = view;
     for (const [key, section] of viewMap) section.hidden = key !== view;

@@ -15,7 +15,7 @@ const CONTACT_FIELDS=[
   ["authorization_source","Evidência da autorização operacional","select"],
   ["authorization_email","Endereço da conversa (se comprovado)","email"],
   ["authorization_reference","Identificador da conversa Zoho (se comprovado)","text"],
-  ["owner","Responsável Caravela","text"],["next_step","Próximo passo","textarea"],["review_date","Rever em","date"],
+  ["owner","Registo interno","text"],["next_step","Próximo passo","textarea"],["review_date","Rever em","date"],
   ["contact_window_start","Janela anual · início (MM-DD)","text"],
   ["contact_window_end","Janela anual · fim (MM-DD)","text"],
   ["contact_window_basis","Fundamento da janela","select"],
@@ -46,7 +46,7 @@ const BOOKING_FIELDS=[
   ["fee_note","Notas de valor / comissão","text"],
   ["conditions","Condições / deslocação / alojamento","textarea"],
   ["last_contact_date","Último contacto comprovado","date"],
-  ["due_date","Próxima revisão","date"],["owner","Responsável","text"],
+  ["due_date","Próxima revisão","date"],["owner","Registo interno","text"],
   ["next_step","Próxima ação","textarea",true],
   ["evidence_type","Evidência","select",true],["evidence_reference","Referência (email / contrato / nota)","text"],
   ["notes","Contexto interno","textarea"]
@@ -501,7 +501,7 @@ function render(kind){
    hint(card,"Localização",bookingLocation(r));
    hint(card,"Último contacto",r.last_contact_date||"Não registado");
    hint(card,"Próximo passo",r.next_step||"Por definir");
-   hint(card,"Responsável",r.owner||"Por atribuir");
+
    hint(card,"Rever",r.due_date||"Sem prazo definido");
    const more=make("details",undefined,"cc-booking-more");
    more.append(make("summary","Detalhes da oportunidade"));
@@ -541,7 +541,7 @@ function render(kind){
    hint(card,"Melhor altura",windowDescription(r));
    const contactMore=make("details",undefined,"cc-contact-more");
    contactMore.append(make("summary","Detalhes e histórico"));
-   hint(contactMore,"Responsável Caravela",r.owner||"Por atribuir");
+
    if(r.contact_window_start&&r.contact_window_reason)
      hint(contactMore,"Motivo da janela",r.contact_window_reason);
    if(r.contact_window_start)hint(contactMore,"Ano da janela",choices.contact_window_target[r.contact_window_target||"unknown"]);
@@ -580,15 +580,6 @@ function render(kind){
   const actions=make("div",undefined,"cc-native-card-actions");
   const button=make("button",r.revision?"Atualizar":"Editar ficha","cc-neutral");
   button.type="button";button.onclick=()=>edit(kind,r.__members?.find(x=>x.id===r.id)||r);actions.append(button);
-  if(kind==="booking"){
-    const draftButton=make("button","Preparar email","cc-neutral");draftButton.type="button";
-    draftButton.onclick=()=>window.dispatchEvent(new CustomEvent("caravela-control-draft-compose",{
-      detail:{to:r.contact_email||"",artist:r.artist||"",booking_id:r.id||"",
-        subject:r.subject||"",context:"Oportunidade: "+r.contact_name+
-        ". Validar destinatário, condições e histórico antes de qualquer envio."}
-    }));
-    actions.append(draftButton);
-  }
   if(kind==="contacts"){
    const windowButton=make("button","Definir janela ideal","cc-neutral");windowButton.type="button";
    windowButton.onclick=()=>editContactWindow(r);
@@ -605,12 +596,6 @@ function render(kind){
    card.append(extra);
   }
   if(kind==="contacts"){
-   const contactDraft=make("button","Preparar email","cc-neutral");contactDraft.type="button";
-   contactDraft.onclick=()=>window.dispatchEvent(new CustomEvent("caravela-control-draft-compose",{
-     detail:{context:"Entidade: "+r.name+
-       ". Contacto por verificar: confirmar endereço, restrições e oportunidade antes de enviar."}
-   }));
-   actions.append(contactDraft);
    const b=make("button","Nova proposta","cc-neutral");b.type="button";
    b.onclick=()=>{window.CaravelaControlApp?.openView("booking");edit("booking",{
      contact_name:r.name,contact_id:r.id,booking_year:String(boardYear),
@@ -764,6 +749,7 @@ $("cc-native-history-search").oninput=renderHistory;
 function editorField(parent,kind,def,current){
  const [key,label,type,required]=def;
  const box=make("label",label);box.htmlFor="cc-native-field-"+kind+"-"+key;
+ if(key==="owner")box.hidden=true;
  let field;
  if(type==="textarea"){field=make("textarea");field.rows=2}
  else if(type==="select"){
@@ -1282,7 +1268,7 @@ function createFastAction(container,task,decision){
   input.required=required;fields[key]=input;wrapper.append(input);body.append(wrapper);return input;
  };
  const baseline=task.record||{};
- add("owner","Responsável Caravela","text",baseline.owner||"",true);
+ const previousOwner=add("owner","Registo interno","text",baseline.owner||"",false);previousOwner.closest("label").hidden=true;
  if(!baseline.artist&& !task.artist){
   const label=make("label","Artista"),select=make("select");
   for(const artist of ["","WILDCHAINS","Devil of a Woman"]){
@@ -1333,7 +1319,7 @@ function createFastAction(container,task,decision){
     decision==="later"?"Retomar contacto na data definida":"Suspenso até nova decisão"};
   const taskForSave=fields.artist?{...task,artist:raw.artist}:task;
   const record=createBookingFromTask(taskForSave,decision,combined);
-  if(!record.owner||!record.artist){notice.textContent="Preenche o responsável e o artista.";return}
+  if(!record.artist){notice.textContent="Preenche o artista.";return}
   state.busy=true;submit.disabled=true;notice.textContent="A guardar...";
   try{
    const response=await api("booking",task.source==="booking"?"PATCH":"POST",record);
@@ -1368,7 +1354,7 @@ function homeTaskCard(task){
  if(task.triageSuggested)row.append(make("small","Triagem sugerida esta semana — prazo histórico por verificar","cc-home-suggestion"));
  const owner=make("div",undefined,"cc-home-task-meta");
  if(task.source==="booking"){
-  owner.append(make("span","Responsável: "+(task.record?.owner||"Por atribuir")));
+
   const location=bookingLocation(task.record);
   if(location!=="Por confirmar")owner.append(make("span",location));
   if(task.record?.last_contact_date)owner.append(make("span","Último contacto: "+task.record.last_contact_date));
@@ -1532,7 +1518,7 @@ function renderDashboard(){
    const task=tasksById.get(item.id);
    if(!task)continue;
    const wrap=make("div",undefined,"cc-daily-focus-item");
-   const reason=make("div",item.reason+(item.missingOwner?" · Responsável por atribuir":""),"cc-daily-focus-reason");
+   const reason=make("div",item.reason,"cc-daily-focus-reason");
    wrap.append(reason,homeTaskCard(task));focusGrid.append(wrap);
   }
   focus.append(focusGrid);
@@ -1609,8 +1595,8 @@ function renderDashboard(){
     detail:"Apenas movimentos financeiros lançados na plataforma"},
   {title:"Datas confirmadas",count:confirmed.filter(x=>x.stage==="confirmed").length,view:"booking",
     detail:"Concertos registados como confirmados com evidência"},
-  {title:"Contactos sem responsável",count:live.filter(x=>!x.owner).length,view:"booking",
-    detail:"Negociações que ainda precisam de responsável"}
+  {title:"Negociações em curso",count:live.filter(x=>["negotiating","reply_reported","sent_verified","contact_reported"].includes(x.stage)).length,view:"booking",
+    detail:"Propostas e respostas em acompanhamento"}
  ];
  for(const item of summary){
   const btn=make("button",undefined,"cc-home-secondary-card");btn.type="button";
@@ -1638,8 +1624,7 @@ function renderDashboard(){
     (overdue?" · "+overdue+" revisões vencidas":"")));
   box.append(make("p","Tarefas indicativas calculadas das datas confirmadas. Não equivalem a compromissos aceites pelo promotor.","cc-lead"));
   for(const item of preparation.slice(0,20)){
-   const btn=make("button",item.date+" · "+item.name+" · "+item.title+
-     " · "+item.owner,"cc-native-dash-task");
+   const btn=make("button",item.date+" · "+item.name+" · "+item.title,"cc-native-dash-task");
    btn.type="button";btn.onclick=item.open;box.append(btn);
   }
   root.append(box);
@@ -1649,8 +1634,7 @@ function renderDashboard(){
   const box=make("details",undefined,"cc-archive-toggle");
   box.append(make("summary","Parcerias a acompanhar · "+partnershipPending.length));
   for(const p of partnershipPending.slice(0,15)){
-   const btn=make("button",p.name+" · "+(p.next_step||"Confirmar próximo passo")+
-     " · "+(p.owner||"Por atribuir"),"cc-native-dash-task");
+   const btn=make("button",p.name+" · "+(p.next_step||"Confirmar próximo passo"),"cc-native-dash-task");
    btn.type="button";btn.onclick=()=>{
     window.CaravelaControlApp?.openView("partnerships");
     const search=$("cc-partners-search");if(search){search.value=p.name;search.dispatchEvent(new Event("input"))}
@@ -1679,8 +1663,7 @@ function renderDashboard(){
   const relevant=live.filter(x=>rx.test(x.artist||"")),card=make("article",undefined,"cc-agenda-artist");
   card.append(make("strong",name),make("p",
     relevant.filter(x=>!["confirmed","declined","closed"].includes(x.stage)).length+" negociações em acompanhamento · "+
-    relevant.filter(x=>x.stage==="confirmed").length+" concertos confirmados registados · "+
-    relevant.filter(x=>!x.owner).length+" sem responsável"));
+    relevant.filter(x=>x.stage==="confirmed").length+" concertos confirmados registados"));
   const b=make("button","Ver booking","cc-neutral");b.type="button";
   b.onclick=()=>window.CaravelaControlApp?.openView("booking");card.append(b);artistGrid.append(card);
  }

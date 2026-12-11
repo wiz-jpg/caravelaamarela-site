@@ -44,7 +44,7 @@ function openEditor(entry=null){
  const end=input("end_date","Fim (inclusive)","date",entry?.end_date||start.value,true);
  start.onchange=()=>{if(!end.value||end.value<start.value)end.value=start.value};
  const person=input("person","Pessoa / músico (opcional)","text",entry?.person||"",false,110);
- const owner=input("owner","Responsável","text",entry?.owner||"",false,110);
+ const owner=input("owner","Registo interno","text",entry?.owner||"",false,110);owner.closest("label").hidden=true;
  const note=input("notes","Notas","textarea",entry?.notes||"",false,1000);
  const state=select(grid,"Estado",Object.entries(states),entry?.status||"planned");
  const controls=make("div",undefined,"cc-actions"),save=make("button","Guardar","cc-primary");save.type="submit";

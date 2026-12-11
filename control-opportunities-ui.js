@@ -135,7 +135,7 @@
    closed_verified:"Encerrada · confirmei na fonte oficial"
   },entry.availability||"unverified");
   field(form,"open_verified_on","Última confirmação da abertura","date",null,entry.open_verified_on);
-  field(form,"owner","Responsável","text",null,entry.owner);
+  field(form,"owner","Registo interno","text",null,entry.owner).closest("label").hidden=true;
   field(form,"next_step","Próxima ação","textarea",null,entry.next_step||"Verificar elegibilidade e prazo no edital oficial").required=true;
   field(form,"eligibility_note","Requisitos / elegibilidade por confirmar","textarea",null,entry.eligibility_note);
   field(form,"notes","Notas internas","textarea",null,entry.notes);

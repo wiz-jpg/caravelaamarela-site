@@ -4,7 +4,7 @@
 "use strict";
 const CLOSED=new Set(["confirmed","declined","closed"]);
 const NO_DATE_REVIEW=new Set(["reply_reported","negotiating"]);
-const NEEDS_OWNER=new Set(["research","draft","contact_reported","sent_verified"]);
+
 const ONE_DAY=86400000;
 
 function utcDay(raw){
@@ -41,8 +41,6 @@ function selectDailyActions(records,{today,limit=5}={}){
    else continue; // Future work is available in the full booking queue.
   }else if(NO_DATE_REVIEW.has(stage)){
    rank=3;reason="Negociação ou resposta registada sem data de revisão";category="schedule_review";
-  }else if(!owner&&NEEDS_OWNER.has(stage)){
-   rank=4;reason="Oportunidade sem responsável e sem data de revisão";category="assign_owner";
   }else continue; // An unplanned prospect is not a proven urgent task.
   result.push({id:row.id,reason,category,dueDate:due===null?"":row.due_date,
    missingOwner:!owner,rank,

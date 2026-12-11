@@ -17,10 +17,10 @@
   side.innerHTML =
     '<div class="cc-logo"><span class="cc-mark">C</span><div><strong>CARAVELA<br>CONTROL</strong><small>Workspace privado</small></div></div>' +
     '<nav class="cc-nav" aria-label="Navegação principal"><div class="cc-nav-label">Trabalho diário</div>' +
-    '<button type="button" data-view="dashboard"><span class="cc-nav-symbol">◫</span><span class="cc-nav-text">Hoje</span></button>' +
+    '<button type="button" data-view="dashboard"><span class="cc-nav-symbol">◫</span><span class="cc-nav-text">Visão geral</span></button>' +
     '<button type="button" data-view="booking" data-min-role="manager"><span class="cc-nav-symbol">◇</span><span class="cc-nav-text">Booking</span></button>' +
     '<button type="button" data-view="agenda" data-min-role="manager"><span class="cc-nav-symbol">▦</span><span class="cc-nav-text">Agenda</span></button>' +
-    '<button type="button" data-view="contacts" data-min-role="manager"><span class="cc-nav-symbol">✉</span><span class="cc-nav-text">Inbox</span></button>' +
+    '<button type="button" data-view="contacts" data-min-role="manager"><span class="cc-nav-symbol">✉</span><span class="cc-nav-text">Correspondência</span></button>' +
     '<button type="button" data-view="press" data-min-role="manager"><span class="cc-nav-symbol">▤</span><span class="cc-nav-text">Imprensa</span></button>' +
     '<details class="cc-nav-more" data-min-role="manager"><summary><span class="cc-nav-symbol">◎</span><span class="cc-nav-text">Gestão</span></summary>' +
     '<button type="button" data-view="other-contacts" data-min-role="manager"><span class="cc-nav-symbol">▣</span><span class="cc-nav-text">Rede de contactos</span></button>' +
@@ -58,10 +58,10 @@
   views.id = "cc-views";
   top.after(views);
   const viewInfo = [
-    ["dashboard", "Hoje", "O trabalho da equipa, por prioridade."],
+    ["dashboard", "Visão geral", ""],
     ["press", "Imprensa", "Meios de comunicação, campanhas de lançamento e divulgação de concertos."],
     ["other-contacts", "Rede de contactos", "Artistas, agências, serviços e outras relações."],
-    ["contacts", "Emails e contactos", "Rever mensagens ou pesquisar uma ficha."],
+    ["contacts", "Correspondência", "Histórico de contactos e assuntos em acompanhamento."],
     ["booking", "Booking", "Programação por ano, festivais e venues."],
     ["agenda", "Agenda", "Concertos, compromissos e indisponibilidades registadas."],
     ["opportunities", "Oportunidades", "Apoios à internacionalização, candidaturas e showcases."],

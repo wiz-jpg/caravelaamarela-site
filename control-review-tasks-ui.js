@@ -62,12 +62,12 @@
  const search=make("input");search.type="search";search.placeholder="Pesquisar…";search.autocomplete="off";
  searchLabel.append(search);
  const scopeLabel=make("label","Fila"),scopeSelect=make("select");
- for(const [key,label] of [["active","A responder"],["attention","A esclarecer"],["assigned","Com tarefa atribuída"],["responded","Com envio posterior"],["historical","Histórico / anteriores"],["system","Notificações automáticas"]]){
+ for(const [key,label] of [["active","A responder"],["attention","A esclarecer"],["assigned","Em acompanhamento"],["responded","Com envio posterior"],["historical","Histórico / anteriores"],["system","Notificações automáticas"]]){
   const option=make("option",label);option.value=key;scopeSelect.append(option);
  }
  scopeLabel.append(scopeSelect);filters.append(scopeLabel,filterLabel,searchLabel);
  searchLabel.firstChild.textContent="Pesquisar endereço de email na fila";
- const queueLabels={active:"A responder",attention:"A esclarecer",assigned:"Com tarefa atribuída",responded:"Com envio posterior",historical:"Histórico / anteriores",system:"Notificações automáticas"};
+ const queueLabels={active:"A responder",attention:"A esclarecer",assigned:"Em acompanhamento",responded:"Com envio posterior",historical:"Histórico / anteriores",system:"Notificações automáticas"};
  const queueReasons={linked_work:"Existe uma tarefa partilhada para este email.",technical_action:"Formulário ou falha de entrega: pode exigir ação.",decision_unverified:"Decisão comercial ainda sem validação.",context_uncertain:"O conteúdo não permite determinar o próximo passo.",later_same_thread:"Envio posterior na mesma conversa; resolução por confirmar.",later_recipient:"Envio posterior para o mesmo endereço; pode tratar-se de outro assunto.",newer_thread_signal:"Existe um sinal mais recente nesta conversa.",older_than_window:"Mensagem com mais de 30 dias.",date_unknown:"Data original por confirmar.",automatic_sender:"Remetente técnico ou notificação interna."};
  const totalFor=data=>data.counts?.[data.scope==="active"?"pending":data.scope]||0;
  const pager=make("div",undefined,"cc-review-pagination");
@@ -163,7 +163,7 @@
     ["negotiating","Em negociação"],["declined","Recusado"],
     ["paused","Em pausa"]
    ]){const option=make("option",label);option.value=key;stage.append(option)}
-   const owner=labeled("Responsável","text");owner.maxLength=110;
+   const owner=labeled("Registo interno","text");owner.maxLength=110;owner.closest("label").hidden=true;
    const next=labeled("Próximo passo","text");next.maxLength=400;next.required=true;
    const due=labeled("Rever em (opcional)","date");
    const proof=make("label",undefined,"cc-task-resolve-consent");
@@ -289,20 +289,13 @@
   mail.textContent="Consultar no Zoho";mail.target="_blank";mail.rel="noopener noreferrer";
   mail.className="cc-review-task-link";
   actions.append(mail);
-  if(task.queue_state!=="system"&&task.triage_reason!=="technical_action")secondary.append(btn("Preparar email · sem enviar",()=>{
-    window.dispatchEvent(new CustomEvent("caravela-control-draft-compose",{
-      detail:{to:task.external_email||"",source_message_id:task.message_id,
-       context:"Preparado após revisão da mensagem Zoho "+task.message_id+
-        ". Confirmar identidade e destinatário antes de eventual envio."}
-    }));
-  }));
   if(task.topic==="booking"&&task.confidence==="rule_based"&&task.queue_state!=="system"&&task.triage_reason!=="technical_action")
     secondary.append(btn("Registar decisão de booking",()=>void resolveBookingInPlace(task,article)));
   actions.append(btn("Marcar como tratado",()=>decide(task,"reviewed"),"cc-neutral"));
   secondary.append(btn("Descartar sinal",()=>decide(task,"dismissed")));
   extra.append(secondary);
   if(task.queue_state!=="system"){
-    const plan=btn("Delegar / definir próximo passo",()=>window.dispatchEvent(new CustomEvent("caravela-work-mail",{detail:{task}})));
+    const plan=btn("Registar acompanhamento",()=>window.dispatchEvent(new CustomEvent("caravela-work-mail",{detail:{task}})));
     extra.append(plan);
   }
   article.append(actions,extra);return article;

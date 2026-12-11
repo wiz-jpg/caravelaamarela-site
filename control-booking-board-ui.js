@@ -7,8 +7,7 @@
  const today=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Lisbon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
  const section=el("section",undefined,"cc-booking-board");
  const head=el("div",undefined,"cc-booking-board-top"),intro=el("div"),controls=el("div",undefined,"cc-booking-board-controls");
- intro.append(el("small","PLANEAMENTO DE BOOKING","cc-booking-eyebrow"),el("h2","Booking 2027","cc-booking-board-title"),
-  el("p","Festivais por janela de contacto e histórico analisado; venues por negociação e oportunidades de rota. Os cartões do arquivo são sugestões por validar.","cc-lead"));
+ intro.append(el("h2","Temporada 2027","cc-booking-board-title"));
  const yearLabel=el("label","Ano");
  const years=el("select");years.setAttribute("aria-label","Ano de programação");
  for(const y of [2026,2027,2028,2029,2030,2031]){const opt=el("option",y);opt.value=String(y);years.append(opt)}
@@ -18,7 +17,19 @@
   const opt=el("option",label);opt.value=v;artist.append(opt)
  }
  artistLabel.append(artist);
- const refresh=el("button","Atualizar","cc-neutral");refresh.type="button";
+ const refresh=el("button","Recarregar dados","cc-neutral");refresh.type="button";
+ refresh.hidden=true;
+ const modeBar=el("div",undefined,"cc-phase-tabs");modeBar.setAttribute("role","group");modeBar.setAttribute("aria-label","Fase do booking");
+ const modes=[["ongoing","Em curso"],["contact","A contactar"],["confirmed","Fechados"],["planning","Planeamento e histórico"],["search","Pesquisar festivais"]];
+ let mode="ongoing";
+ const modeButtons=new Map();
+ for(const [key,label] of modes){const button=el("button",label,"cc-neutral");button.type="button";
+  button.onclick=()=>{mode=key;render()};modeButtons.set(key,button);modeBar.append(button)}
+ const query=el("input");query.type="search";query.placeholder="Pesquisar nesta fase…";query.setAttribute("aria-label","Pesquisar nesta fase do booking");
+ const typeLabel=el("label","Tipo"),typeFilter=el("select");
+ for(const [key,label] of [["all","Todos"],["festival","Festivais"],["venue","Salas"],["other","Outros"]]){const opt=el("option",label);opt.value=key;typeFilter.append(opt)}
+ typeLabel.append(typeFilter);
+ const searchRow=el("div",undefined,"cc-phase-search");searchRow.append(query,typeLabel);
  const create=el("button","+ Oportunidade","cc-primary");create.type="button";
  const body=el("div",undefined,"cc-booking-board-body"),status=el("p","","cc-lead");
  const publishedInfo=el("details",undefined,"cc-booking-public-source");
@@ -26,6 +37,7 @@
  status.setAttribute("role","status");status.setAttribute("aria-live","polite");
  controls.append(yearLabel,artistLabel,refresh,create);
  head.append(intro,controls);section.append(head,status,publishedInfo,body,radar);
+ head.after(modeBar,searchRow);
  view.querySelector(".cc-panel-head")?.after(section);
  let allBookings=[],allContacts=[],allActions=[],allReviews=[],published=[],loaded=false,busy=false,failed="";
  let publicAgendaStatus="A confirmar leitura da agenda pública…";
@@ -44,6 +56,8 @@
   return item.artists.length===2?"Ambas as bandas":item.artists[0]==="WILDCHAINS"?"WILDCHAINS":"Devil of a Woman";
  }
  function visible(item){
+  const q=query.value.trim().toLocaleLowerCase("pt-PT");
+  if(q&&![item.record?.contact_name,item.record?.subject,item.record?.artist,item.record?.next_step,item.contact?.name,item.contact?.city,item.announcement?.title,item.locality].filter(Boolean).join(" ").toLocaleLowerCase("pt-PT").includes(q))return false;
   if(artist.value==="all")return true;
   const n=item.artists||[];
   if(artist.value==="both")return n.length===2;
@@ -58,7 +72,8 @@
   card.append(title,el("span",rowArtists(item),"cc-board-artist"));
   const event=r?.subject||"",location=item.locality||"Local por confirmar";
   if(event)card.append(el("small",event));
-  card.append(el("small",location));
+  if(item.locality)card.append(el("small",location));
+  if(r)card.append(el("span",({research:"Por avaliar",draft:"Em preparação",contact_reported:"Envio por validar",sent_verified:"À espera de resposta",reply_reported:"Resposta por validar",negotiating:"Em negociação",confirmed:"Confirmado",declined:"Recusado",paused:"Em pausa",closed:"Encerrado"})[r.stage]||r.stage,"cc-record-state"));
   if(item.provisional||item.source_key&&!item.reviewed)
    card.append(el("span","Por validar","cc-board-inferred"));
   if(item.reviewed)card.append(el("span","Triagem validada pela equipa","cc-board-verified"));
@@ -190,10 +205,12 @@
  function render(){
   const api=window.CaravelaBookingBoard;
   body.replaceChildren();publishedInfo.replaceChildren();radar.replaceChildren();
+  for(const [key,button] of modeButtons)button.setAttribute("aria-pressed",String(key===mode));
+  body.hidden=mode==="search";radar.hidden=mode!=="search";searchRow.hidden=mode==="search";publishedInfo.hidden=mode!=="confirmed";
   if(!loaded){
    status.textContent=failed||"A carregar o Booking e as fichas de contacto…";return
   }
-  const year=Number(years.value);intro.querySelector("h2").textContent="Booking "+year;
+  const year=Number(years.value);intro.querySelector("h2").textContent="Temporada "+year;
   publishedInfo.append(el("summary","Fontes de concertos consultadas"));
   publishedInfo.append(el("p",publicAgendaStatus,"cc-lead"));
   if(!api){status.textContent="A organização anual ainda não foi carregada.";return}
@@ -201,119 +218,116 @@
   try{result=api.classify({bookings:allBookings,contacts:allContacts,actions:allActions,
      reviews:allReviews,published,year,today:today()})}
   catch(e){status.textContent="Não foi possível organizar as oportunidades: "+e.message;return}
-  const festival=el("section",undefined,"cc-board-group");
-  festival.append(el("h3","Festivais"),el("p","Colunas com ações sugeridas a partir do histórico e janelas comprovadas. As sugestões não confirmam a edição 2027 nem autorizam emails.","cc-lead"));
-  const venues=el("section",undefined,"cc-board-group");
-  venues.append(el("h3","Venues"),el("p","Inclui ações importadas para rever, salas de interesse e proximidades a concertos confirmados; sem tempos de deslocação inventados.","cc-lead"));
-  let visibleTotal=0;
-  function lanes(holder,group,labels,primary){
-   const makeRail=(entries)=>{
-    const rail=el("div",undefined,"cc-board-rail cc-board-focus-rail");
-    for(const [key,label] of entries){
-     const items=(group[key]||[]).filter(visible);visibleTotal+=items.length;
-     const lane=el("section",undefined,"cc-board-lane cc-board-lane-"+key);
-     const h=el("div",undefined,"cc-board-lane-head");
-     h.append(el("strong",label),el("span",String(items.length),"cc-board-lane-count"));
-     lane.append(h);
-     const list=el("div",undefined,"cc-board-lane-list");
-     if(!items.length)list.append(el("p","Sem contactos nesta fase.","cc-board-empty"));
-     let pastHeading=false;
-     const cap=key==="confirmed"?12:6;
-     for(const item of items.slice(0,cap)){
-      if(key==="confirmed"&&item.past&&!pastHeading){
-       list.append(el("p","Concertos já realizados","cc-board-past-heading"));pastHeading=true;
-      }
-      list.append(rowCard(item,key));
-     }
-     if(items.length>cap){
-      const extra=el("details",undefined,"cc-board-more-records");
-      extra.append(el("summary","Ver mais "+(items.length-cap)+" nesta coluna"));
-      for(const item of items.slice(cap)){
-       if(key==="confirmed"&&item.past&&!pastHeading){
-        extra.append(el("p","Concertos já realizados","cc-board-past-heading"));pastHeading=true;
-       }
-       extra.append(rowCard(item,key));
-      }
-      list.append(extra);
-     }
-     lane.append(list);rail.append(lane);
-    }
-    return rail;
-   };
-   const essential=primary.map(x=>[x,labels[x]]).filter(x=>x[1]);
-   holder.append(makeRail(essential));
-   const remaining=Object.entries(labels).filter(([key])=>!primary.includes(key));
-   if(remaining.length){
-    const panel=el("details",undefined,"cc-board-secondary");
-    const n=remaining.reduce((sum,[key])=>sum+(group[key]||[]).filter(visible).length,0);
-    panel.append(el("summary","Planeamento e arquivo · "+n+
-     " registos (abrir apenas quando necessário)"));
-    panel.append(makeRail(remaining));
-    holder.append(panel);
-   }
-  }
-  lanes(festival,result.festival,names.festival,["ongoing","now","late","soon","confirmed"]);
-  lanes(venues,result.venue,names.venue,["ongoing","suggestions","confirmed"]);
-  body.append(festival,venues);
-  const otherConfirmed=result.other.filter(x=>x.record?.stage==="confirmed");
-  const otherCompleted=result.other.filter(x=>x.record?.stage==="closed");
-  if(otherConfirmed.length||otherCompleted.length){
-   const special=el("details",undefined,"cc-board-unclassified");
-   special.append(el("summary","Outros registos: "+otherConfirmed.length+
-     " confirmados sem categoria · "+otherCompleted.length+" concluídos"));
-   special.append(el("p","Não atribuímos estes registos a Festivais ou Venues sem confirmar o tipo de evento. «Concluído» não é prova de concerto confirmado.","cc-lead"));
-   for(const item of [...otherConfirmed,...otherCompleted])special.append(rowCard(item,"other"));
-   body.append(special);
-  }
-  const promoters=el("details",undefined,"cc-board-promoters cc-board-secondary");
-  promoters.append(el("summary","Promotores · "+result.promoter.length+
-    " fichas (pesquisa na base comum)"));
-  const promoterSearch=el("input");promoterSearch.type="search";
-  promoterSearch.placeholder="Pesquisar promotores…";promoterSearch.setAttribute("aria-label","Pesquisar promotores");
-  const promoterCount=el("p","","cc-lead"),promoterList=el("div",undefined,"cc-board-promoter-grid");
-  const drawPromoters=()=>{
-   const query=promoterSearch.value.trim().toLowerCase();
-   const matches=result.promoter.filter(x=>!query||[
-    x.contact.name,x.contact.city,x.contact.region,x.contact.country
-   ].join(" ").toLowerCase().includes(query));
-   promoterCount.textContent=matches.length+" contactos de promotores"+
-    (matches.length>40?" · primeiros 40 apresentados; refina a pesquisa":"");
-   promoterList.replaceChildren();
-   for(const item of matches.slice(0,40)){
-    const c=item.contact,card=el("article",undefined,"cc-board-item cc-board-candidate");
-    card.append(el("strong",c.name),el("small",item.locality||"Local por confirmar"));
-    if(c.contact_policy==="blocked"||c.source_suppressed||c.source_shared_email)
-     card.append(el("small","Contacto condicionado · verificar restrições"));
-    const open=el("button","Abrir ficha","cc-neutral");open.type="button";
-    open.onclick=()=>emit("caravela-board-open-contact",{id:c.id});
-    card.append(open);promoterList.append(card);
-   }
-   if(!matches.length)promoterList.append(el("p","Sem promotores neste filtro.","cc-lead"));
+  // Phase navigation shows a single relevant list, never eight parallel rails.
+  const realStages=new Set(["contact_reported","sent_verified","reply_reported","negotiating","draft","research"]);
+  const allGroups=[["festival","Festivais",result.festival],["venue","Salas",result.venue]];
+  const other=[...result.other,...result.undated.map(record=>({record,artists:api.artists(record.artist),type:"booking",locality:"",past:false}))];
+  const matchesType=kind=>typeFilter.value==="all"||typeFilter.value===kind;
+  const eligible=x=>visible(x);
+  const itemsIn=(group,keys)=>keys.flatMap(k=>(group[k]||[]).map(item=>({item,key:k})));
+  const nativeActive=x=>x.item.record&&realStages.has(x.item.record.stage);
+  const nativeOrder=(a,b)=>{
+    const x=a.item.record,y=b.item.record;
+    const urgency=r=>r.stage==="reply_reported"||r.stage==="negotiating"?0:r.stage==="draft"||r.stage==="research"?1:2;
+    return (x.due_date||"9999").localeCompare(y.due_date||"9999")||urgency(x)-urgency(y)||x.contact_name.localeCompare(y.contact_name,"pt-PT");
   };
-  promoterSearch.oninput=drawPromoters;
-  promoters.addEventListener("toggle",()=>{if(promoters.open)drawPromoters()});
-  promoters.append(promoterSearch,promoterCount,promoterList);body.append(promoters);
-  const orphan=result.undated.filter(x=>!artist.value||artist.value==="all"||
-    (artist.value==="wildchains"&&/wildchains/i.test(x.artist||""))||
-    (artist.value==="devil"&&/devil/i.test(x.artist||"")));
-  const misc=result.other.filter(visible);
-  if(orphan.length||misc.length){
-   const unresolved=el("details",undefined,"cc-board-unclassified");
-   unresolved.append(el("summary","Por classificar · "+(orphan.length+misc.length)+" registos"));
-   unresolved.append(el("p","Sem ano, categoria ou ligação suficientemente clara. Conservados na base: confirma apenas o que realmente sabes.","cc-lead"));
-   for(const entry of [...orphan.map(record=>({record})),...misc]){
-    const r=entry.record;if(!r)continue;
-    const b=el("button",(r.contact_name||"Entidade")+" · "+(r.artist||"Projeto a definir"),"cc-neutral");
-    b.type="button";b.onclick=()=>emit("caravela-board-open-booking",{record:r});unresolved.append(b)
-   }
-   body.append(unresolved);
+  let visibleTotal=0;
+  function showRows(holder,label,entries,{fold=false}={}){
+    const items=entries.filter(x=>eligible(x.item));
+    visibleTotal+=items.length;
+    if(!items.length)return;
+    const section=el(fold?"details":"section",undefined,fold?"cc-board-secondary cc-phase-section":"cc-phase-section");
+    section.append(el(fold?"summary":"h3",label+" · "+items.length));
+    const rail=el("div",undefined,"cc-board-rail cc-board-focus-rail cc-phase-rows");
+    section.append(rail);holder.append(section);
+    let shown=0;
+    const draw=()=>{
+      if(shown)return;
+      const key=items[0]?.key;
+      const cap=key==="confirmed"?12:6;
+      const add=(count)=>{
+        let pastHeading=rail.querySelector(".cc-board-past-heading");
+        for(const entry of items.slice(shown,shown+count)){
+          if(entry.key==="confirmed"&&entry.item.past&&!pastHeading){pastHeading=el("p","Concertos já realizados","cc-board-past-heading");rail.append(pastHeading)}
+          rail.append(rowCard(entry.item,entry.key));
+        }
+        shown=Math.min(items.length,shown+count);
+        if(more){more.hidden=shown>=items.length;more.textContent="Ver mais ("+(items.length-shown)+")"}
+      };
+      const more=el("button","Ver mais","cc-neutral cc-phase-more");more.type="button";
+      more.onclick=()=>{more.remove();add(12);rail.append(more)};
+      add(cap);rail.append(more);
+    };
+    if(fold)section.addEventListener("toggle",()=>{if(section.open)draw()});
+    else draw();
   }
-  const provisional=[...Object.values(result.festival),...Object.values(result.venue)]
-   .flat().filter(x=>x.provisional&&visible(x)).length;
-  renderExternalRadar(year);
-  status.textContent=visibleTotal+" registos e candidatos · "+provisional+
-   " classificados automaticamente para validação · "+orphan.length+
-   " sem ano definido. Estados comerciais originais não alterados.";
+  if(mode==="ongoing"){
+    // Native records are genuine work, including motoclubes and uncategorized
+    // events. Historical leads remain separately available for verification.
+    const real=[];
+    for(const [kind,label,group] of allGroups)if(matchesType(kind)){
+      real.push(...itemsIn(group,Object.keys(group)).filter(nativeActive));
+    }
+    if(matchesType("other"))real.push(...other.filter(item=>item.record&&realStages.has(item.record.stage)).map(item=>({item,key:"ongoing"})));
+    const distinct=[...new Map(real.map(x=>[x.item.record.id,x])).values()].sort(nativeOrder).map(x=>({...x,key:"ongoing"}));
+    showRows(body,"Negociações e propostas",distinct);
+    for(const [kind,label,group] of allGroups)if(matchesType(kind))showRows(body,label+" · seguimentos do histórico",itemsIn(group,["ongoing"]).filter(x=>!x.item.record),{fold:true});
+  }
+  if(mode==="contact"){
+    for(const [kind,label,group] of allGroups)if(matchesType(kind)){
+      if(kind==="festival"){
+        showRows(body,"Festivais · janela atual",itemsIn(group,["now"]));
+        showRows(body,"Festivais · janela ultrapassada",itemsIn(group,["late"]),{fold:true});
+      }else showRows(body,"Salas a avaliar",itemsIn(group,["suggestions"]).filter(x=>!x.item.record||x.item.record.stage==="draft"||x.item.record.stage==="research"));
+    }
+  }
+  if(mode==="confirmed"){
+    const closed=[];
+    for(const [kind,label,group] of allGroups)if(matchesType(kind))closed.push(...itemsIn(group,["confirmed"]));
+    if(matchesType("other"))closed.push(...other.filter(x=>x.record?.stage==="confirmed").map(item=>({item,key:"confirmed"})));
+    const date=x=>x.item.announcement?.date||x.item.record?.event_date||"";
+    closed.sort((a,b)=>Number(!!a.item.past)-Number(!!b.item.past)||(a.item.past?date(b).localeCompare(date(a)):date(a).localeCompare(date(b))));
+    showRows(body,"Concertos confirmados",closed.filter(x=>x.item.record?.stage==="confirmed"&&!x.item.past));
+    showRows(body,"Anúncios públicos · condições por validar",closed.filter(x=>x.item.announcement&&!x.item.past));
+    showRows(body,"Concertos já realizados",closed.filter(x=>x.item.past),{fold:true});
+    showRows(body,"Outros estados por validar",closed.filter(x=>!x.item.announcement&&x.item.record?.stage!=="confirmed"&&!x.item.past),{fold:true});
+  }
+  if(mode==="planning"){
+    for(const [kind,label,group] of allGroups)if(matchesType(kind)){
+      for(const [key,title] of Object.entries(names[kind])){
+        if(key==="confirmed"||key==="ongoing"||key==="now"||key==="late")continue;
+        showRows(body,label+" · "+title,itemsIn(group,[key]),{fold:true});
+      }
+    }
+    if(matchesType("other")){
+      showRows(body,"Outros registos",other.filter(item=>!realStages.has(item.record?.stage)&&item.record?.stage!=="confirmed").map(item=>({item,key:"other"})),{fold:true});
+    }
+    const promoters=el("details",undefined,"cc-board-promoters cc-board-secondary");
+    promoters.append(el("summary","Promotores · "+result.promoter.length+" contactos"));
+    const promoterSearch=el("input");promoterSearch.type="search";
+    promoterSearch.placeholder="Pesquisar promotores…";promoterSearch.setAttribute("aria-label","Pesquisar promotores");
+    const promoterCount=el("p","","cc-lead"),promoterList=el("div",undefined,"cc-board-promoter-grid");
+    const drawPromoters=()=>{
+      const q=promoterSearch.value.trim().toLowerCase();
+      const matches=result.promoter.filter(x=>!q||[x.contact.name,x.contact.city,x.contact.region,x.contact.country].join(" ").toLowerCase().includes(q));
+      promoterCount.textContent=matches.length+" contactos"+(matches.length>40?" · refina a pesquisa para ver outros":"");
+      promoterList.replaceChildren();
+      for(const item of matches.slice(0,40)){
+        const c=item.contact,card=el("article",undefined,"cc-board-item cc-board-candidate");
+        card.append(el("strong",c.name),el("small",item.locality||"Local por confirmar"));
+        if(c.contact_policy==="blocked"||c.source_suppressed||c.source_shared_email)card.append(el("small","Contacto condicionado"));
+        const open=el("button","Abrir ficha","cc-neutral");open.type="button";
+        open.onclick=()=>emit("caravela-board-open-contact",{id:c.id});card.append(open);promoterList.append(card);
+      }
+    };
+    promoterSearch.oninput=drawPromoters;promoters.addEventListener("toggle",()=>{if(promoters.open)drawPromoters()});
+    promoters.append(promoterSearch,promoterCount,promoterList);body.append(promoters);
+  }
+  if(mode==="search"){renderExternalRadar(year);void checkRadarConnection();status.textContent="";return}
+  if(!visibleTotal){
+    body.prepend(el("p",mode==="ongoing"?"Sem propostas ou negociações registadas neste filtro.": "Sem registos nesta fase e neste filtro.","cc-phase-empty"));
+  }
+  status.textContent=visibleTotal+" registo"+(visibleTotal===1?"":"s")+" nesta fase";
  }
  function renderExternalRadar(year){
   radar.replaceChildren();
@@ -417,7 +431,7 @@
    const response=await transport.status(),body=await response.json();
    remoteEnabled=response.ok&&body.ok?!!body.configured:false;
   }catch(error){remoteEnabled=false}
-  if(loaded)renderExternalRadar(Number(years.value));
+  if(loaded&&mode==="search")renderExternalRadar(Number(years.value));
  }
  async function load(){
   const t=window.CaravelaNativeTransport;if(!t){failed="Inicia sessão para consultar o Booking.";render();return}
@@ -453,11 +467,11 @@
       ". Os concertos já registados no Booking continuam visíveis.";
    }
    loaded=true;failed="";render();
-   void checkRadarConnection();
+   if(mode==="search")void checkRadarConnection();
   }catch(e){failed="Não foi possível carregar. "+e.message;render()}
   finally{busy=false}
  }
- years.onchange=render;artist.onchange=render;refresh.onclick=()=>void load();
+ years.onchange=render;artist.onchange=render;typeFilter.onchange=render;query.oninput=render;refresh.onclick=()=>void load();
  create.onclick=()=>emit("caravela-board-create-booking",{booking_year:years.value});
  window.addEventListener("caravela-control-view-opened",e=>{if(e.detail?.view==="booking")void load()});
  window.addEventListener("caravela-control-token-ready",()=>void load());

@@ -901,6 +901,7 @@ function contactRelationships(form,entry){
  };
 }
 function editContactWindow(entry){
+ window.CaravelaPracticalUI?.showContacts("directory");
  const source=entry.__members?.find(x=>x.id===entry.id)||entry;
  const root=$("cc-native-contacts-editor");
  if(!root)return;
@@ -977,6 +978,7 @@ function editContactWindow(entry){
 }
 function edit(kind,entry={}){
  if(kind==="booking")bookingAdvanced.open=true;
+ if(kind==="contacts")window.CaravelaPracticalUI?.showContacts("directory");
  const root=$("cc-native-"+kind+"-editor"),form=make("form",undefined,"cc-native-form");
  root.hidden=false;root.replaceChildren();
  const title=make("h3",entry.revision?"Atualizar registo":"Novo registo operacional");
@@ -1801,6 +1803,7 @@ window.addEventListener("caravela-control-contact-action",async event=>{
   return;
  }
  if(action!=="attach")return;
+ window.CaravelaPracticalUI?.showContacts("directory");
  const panel=$("cc-native-contacts-editor");panel.hidden=false;panel.replaceChildren();
  const container=make("div",undefined,"cc-native-form");
  container.append(make("h3","Associar email a uma entidade existente"),

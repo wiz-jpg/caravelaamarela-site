@@ -45,8 +45,8 @@
  tracked.append(mk("h3","Atualmente abertas · com verificação recente"));
  const status=mk("p","","cc-lead");status.setAttribute("role","status");
  const trackedList=mk("div",undefined,"cc-radar-grid");tracked.append(status,trackedList);
- const inactive=mk("section",undefined,"cc-radar-tracked");
- inactive.append(mk("h3","Outras oportunidades · por confirmar ou encerradas"));
+ const inactive=mk("details",undefined,"cc-radar-tracked cc-board-secondary");
+ inactive.append(mk("summary","Outras oportunidades · por confirmar ou encerradas"));
  const inactiveStatus=mk("p","As fontes oficiais abaixo são para consulta, não candidaturas comprovadamente abertas.","cc-lead");
  const inactiveList=mk("div",undefined,"cc-radar-grid");
  inactive.append(inactiveStatus,inactiveList);

@@ -62,13 +62,13 @@
  const search=make("input");search.type="search";search.placeholder="Pesquisar…";search.autocomplete="off";
  searchLabel.append(search);
  const scopeLabel=make("label","Fila"),scopeSelect=make("select");
- for(const [key,label] of [["active","Pendentes recentes"],["responded","Com envio posterior"],["historical","Histórico / anteriores"],["system","Notificações automáticas"]]){
+ for(const [key,label] of [["active","A responder"],["attention","A esclarecer"],["responded","Com envio posterior"],["historical","Histórico / anteriores"],["system","Notificações automáticas"]]){
   const option=make("option",label);option.value=key;scopeSelect.append(option);
  }
  scopeLabel.append(scopeSelect);filters.append(scopeLabel,filterLabel,searchLabel);
  searchLabel.firstChild.textContent="Pesquisar endereço de email na fila";
- const queueLabels={active:"Pendentes recentes",responded:"Com envio posterior",historical:"Histórico / anteriores",system:"Notificações automáticas"};
- const queueReasons={later_same_thread:"Envio posterior na mesma conversa; resolução por confirmar.",later_recipient:"Envio posterior para o mesmo endereço; pode tratar-se de outro assunto.",newer_thread_signal:"Existe um sinal mais recente nesta conversa.",older_than_window:"Mensagem com mais de 30 dias.",date_unknown:"Data original por confirmar.",automatic_sender:"Remetente técnico ou notificação interna."};
+ const queueLabels={active:"A responder",attention:"A esclarecer",responded:"Com envio posterior",historical:"Histórico / anteriores",system:"Notificações automáticas"};
+ const queueReasons={technical_action:"Formulário ou falha de entrega: pode exigir ação.",decision_unverified:"Decisão comercial ainda sem validação.",context_uncertain:"O conteúdo não permite determinar o próximo passo.",later_same_thread:"Envio posterior na mesma conversa; resolução por confirmar.",later_recipient:"Envio posterior para o mesmo endereço; pode tratar-se de outro assunto.",newer_thread_signal:"Existe um sinal mais recente nesta conversa.",older_than_window:"Mensagem com mais de 30 dias.",date_unknown:"Data original por confirmar.",automatic_sender:"Remetente técnico ou notificação interna."};
  const totalFor=data=>data.counts?.[data.scope==="active"?"pending":data.scope]||0;
  const pager=make("div",undefined,"cc-review-pagination");
  const previous=btn("Anterior",()=>{if(page>0){page--;void load()}});
@@ -89,7 +89,10 @@
   x.association==="shared_email"?"Email partilhado: escolher entidade manualmente":
   x.association==="restricted"?"Contacto com restrições — não contactar automaticamente":
   "Identidade por confirmar";
- async function openTask(task){
+ async window.addEventListener("caravela-mail-focus",e=>{
+  const d=e.detail||{};filter.value="all";search.value=d.address||"";scopeSelect.value=queueLabels[d.scope]?d.scope:"active";page=0;focusTaskId=d.id||"";void load();
+ });
+ function openTask(task){
   filter.value="all";search.value="";scopeSelect.value="active";page=0;focusTaskId=task.message_id;
   window.CaravelaControlApp?.openView("contacts");
   void load();
@@ -286,14 +289,14 @@
   mail.textContent="Consultar no Zoho";mail.target="_blank";mail.rel="noopener noreferrer";
   mail.className="cc-review-task-link";
   actions.append(mail);
-  if(task.queue_state!=="system")secondary.append(btn("Preparar email · sem enviar",()=>{
+  if(task.queue_state!=="system"&&task.triage_reason!=="technical_action")secondary.append(btn("Preparar email · sem enviar",()=>{
     window.dispatchEvent(new CustomEvent("caravela-control-draft-compose",{
       detail:{to:task.external_email||"",source_message_id:task.message_id,
        context:"Preparado após revisão da mensagem Zoho "+task.message_id+
         ". Confirmar identidade e destinatário antes de eventual envio."}
     }));
   }));
-  if(task.topic==="booking"&&task.queue_state!=="system")
+  if(task.topic==="booking"&&task.confidence==="rule_based"&&task.queue_state!=="system"&&task.triage_reason!=="technical_action")
     secondary.append(btn("Registar decisão de booking",()=>void resolveBookingInPlace(task,article)));
   actions.append(btn("Marcar como tratado",()=>decide(task,"reviewed"),"cc-neutral"));
   secondary.append(btn("Descartar sinal",()=>decide(task,"dismissed")));
@@ -305,7 +308,7 @@
   const data=lastData,total=data.filtered_total??totalFor(data),visible=data.tasks||[];
   items.replaceChildren();
   info.textContent=total+" "+queueLabels[data.scope].toLowerCase()+
-    (data.scope==="active"?" · últimos "+(data.active_days||30)+" dias":"");
+    (data.scope==="active"?" · respostas recentes":"")+(data.scope==="attention"?" · inclui assuntos antigos e ambíguos":"");
   const totalPages=Math.max(1,Math.ceil(total/(data.page_size||20)));
   pageInfo.textContent="Página "+(data.page+1)+" de "+totalPages;
   previous.disabled=data.page===0||loading;
@@ -318,13 +321,13 @@
  search.oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{page=0;void load()},350)};
  scopeSelect.onchange=()=>{page=0;void load()};
  function renderHome(data){
-  const count=data.counts?.pending||0;
-  homeCount.textContent=count?String(count):"0";
+  const count=data.counts?.pending||0,attention=data.counts?.attention||0;
+  homeCount.textContent=count+" por responder"+(attention?" · "+attention+" a esclarecer":"");
   homePreviews.replaceChildren();
   const preview=(data.tasks||[]).slice().sort((a,b)=>
    (priorities[a.signal]??4)-(priorities[b.signal]??4)||
    (b.message_ms||b.created_ms||0)-(a.message_ms||a.created_ms||0)).slice(0,2);
-  if(!count){homePreviews.append(make("p","Sem mensagens a validar.","cc-lead"));return}
+  if(!count){homePreviews.append(make("p",attention?"Consulta os assuntos a esclarecer.":"Sem sinais recentes pendentes; cobertura de análise separada.","cc-lead"));return}
   for(const task of preview){
     const name=task.association==="unique_candidate"&&task.matches?.[0]?
       task.matches[0].name:(task.external_email||"Remetente desconhecido");

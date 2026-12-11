@@ -95,6 +95,11 @@ test("automated delivery and form senders are not read as human business message
   await interpretIndexedMessages(db,ADDRESS,async()=>{reads++;return {content:"Temos interesse no concerto, podemos falar?"}});
   assert.equal(reads,1);
   const rows=sql.prepare("SELECT message_id,signal,reason_code FROM control_mail_signals ORDER BY message_id").all();
-  assert.equal(rows[0].reason_code,"automatic_sender");assert.equal(rows[1].signal,"none");assert.equal(rows[2].signal,"interest");
+  assert.equal(rows[0].reason_code,"technical_action");assert.equal(rows[1].signal,"ambiguous");assert.equal(rows[2].signal,"interest");
  }finally{sql.close()}
+});
+
+test("Spanish requests and confirmations are interpreted",()=>{
+ assert.equal(interpretMailContent({content:"Confirmamos el concierto para el festival."}).signal,"possible_confirmation");
+ assert.equal(interpretMailContent({content:"Necesitamos el rider para el concierto."}).signal,"needs_reply");
 });

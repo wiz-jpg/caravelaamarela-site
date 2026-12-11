@@ -2,7 +2,7 @@
  * A mail classification can open a TASK for human review, never a deal or outreach permission.
  * Never persist subjects, bodies or snippets, and never infer a specific artist/event. */
 import {nativeArchive,handleNative} from "./control-native.js";
-import {ACTIVE_DAYS,SCOPES,automaticSenderSQL} from "./control-mail-triage.js";
+import {ACTIVE_DAYS,SCOPES,automaticSenderSQL,actionableSystemSQL} from "./control-mail-triage.js";
 
 const MAILBOX="booking@caravelaamarela.com";
 const VALID_ID=/^\d{1,35}$/;
@@ -30,14 +30,13 @@ export async function materializeMailReviewTasks(db,{limit=80,now=Date.now()}={}
     "LEFT JOIN control_review_tasks t "+
     "ON t.mailbox=s.mailbox AND t.folder_kind=s.folder_kind AND t.message_id=s.message_id "+
     "WHERE s.mailbox=? AND s.folder_kind='incoming' AND s.confidence='rule_based' "+
-    "AND s.topic IN ('booking','partnership','press') "+
-    "AND s.signal IN ('interest','decline','possible_confirmation','needs_reply') "+
     "AND s.external_email IS NOT NULL AND s.external_email<>? "+
-    "AND s.external_email NOT LIKE 'noreply@%' AND s.external_email NOT LIKE 'no-reply@%' "+
-    "AND s.external_email NOT LIKE 'donotreply@%' AND s.external_email NOT LIKE 'postmaster@%' "+
-    "AND NOT "+automaticSenderSQL("s.external_email")+" "+
+    "AND (("+actionableSystemSQL("s.external_email")+") OR (NOT "+automaticSenderSQL("s.external_email")+" AND ("+
+      "(s.topic IN ('booking','partnership','press') AND s.signal IN ('interest','decline','possible_confirmation','needs_reply','ambiguous')) "+
+      "OR (s.signal='ambiguous' AND s.reason_code IN ('unrelated_or_unclear','no_readable_content') AND s.message_ms>=?)"+
+    "))) "+
     "AND t.message_id IS NULL ORDER BY s.observed_ms DESC LIMIT ?"
-  ).bind(now,now,MAILBOX,MAILBOX,count).run();
+  ).bind(now,now,MAILBOX,MAILBOX,now-ACTIVE_DAYS*86400000,count).run();
   return {enabled:true,created:Number(saved.meta?.changes??saved.changes??0),read_only_source:true};
 }
 
@@ -114,11 +113,14 @@ const QUEUE_CTE = `WITH sent AS (
  WHERE t.mailbox=? AND t.folder_kind='incoming'
 ), reasoned AS (
  SELECT *, CASE
+ WHEN ${actionableSystemSQL("external_email")} THEN 'technical_action'
  WHEN ${automaticSenderSQL("external_email")} THEN 'automatic_sender'
- WHEN message_ms IS NOT NULL AND latest_thread_signal_ms>message_ms THEN 'newer_thread_signal'
- WHEN message_ms IS NOT NULL AND same_thread_sent_ms>message_ms THEN 'later_same_thread'
- WHEN message_ms IS NOT NULL AND recipient_sent_ms>message_ms THEN 'later_recipient'
  WHEN message_ms IS NULL THEN 'date_unknown'
+ WHEN signal IN ('possible_confirmation','decline') AND (same_thread_sent_ms>message_ms OR recipient_sent_ms>message_ms OR latest_thread_signal_ms>message_ms OR message_ms<?) THEN 'decision_unverified'
+ WHEN signal='ambiguous' THEN 'context_uncertain'
+ WHEN latest_thread_signal_ms>message_ms THEN 'newer_thread_signal'
+ WHEN same_thread_sent_ms>message_ms THEN 'later_same_thread'
+ WHEN recipient_sent_ms>message_ms THEN 'later_recipient'
  WHEN message_ms<? THEN 'older_than_window'
  ELSE 'recent_unanswered' END AS triage_reason FROM candidates
 ), queue AS (
@@ -126,10 +128,8 @@ const QUEUE_CTE = `WITH sent AS (
  WHEN 'automatic_sender' THEN 'system'
  WHEN 'newer_thread_signal' THEN 'historical'
  WHEN 'later_same_thread' THEN 'responded'
- WHEN 'later_recipient' THEN 'responded'
- WHEN 'date_unknown' THEN 'historical'
- WHEN 'older_than_window' THEN 'historical'
- ELSE 'active' END AS queue_state FROM reasoned
+ WHEN 'recent_unanswered' THEN 'active'
+ ELSE 'attention' END AS queue_state FROM reasoned
 )`;
 
 export async function handleMailReviewTasks(request,env,url,{actor=""}={}){
@@ -151,28 +151,34 @@ export async function handleMailReviewTasks(request,env,url,{actor=""}={}){
       const page=Number.isSafeInteger(rawPage)?Math.max(0,Math.min(10000,rawPage)):0;
       const pageSize=20;
       const [counts,items]=await Promise.all([
-        db.prepare(QUEUE_CTE+" SELECT status,queue_state,COUNT(*) AS n FROM queue GROUP BY status,queue_state").bind(MAILBOX,MAILBOX,cutoff).all(),
+        db.prepare(QUEUE_CTE+" SELECT status,queue_state,COUNT(*) AS n FROM queue GROUP BY status,queue_state").bind(MAILBOX,MAILBOX,cutoff,cutoff).all(),
         db.prepare(QUEUE_CTE+
           " SELECT *,COUNT(*) OVER() AS filtered_total FROM queue WHERE "+where+
           " ORDER BY COALESCE(message_ms,created_ms) DESC,CASE signal WHEN 'possible_confirmation' THEN 0 WHEN 'needs_reply' THEN 1 WHEN 'interest' THEN 2 ELSE 3 END,message_id DESC LIMIT ? OFFSET ?"
-        ).bind(MAILBOX,MAILBOX,cutoff,...filterArgs,pageSize,page*pageSize).all()
+        ).bind(MAILBOX,MAILBOX,cutoff,cutoff,...filterArgs,pageSize,page*pageSize).all()
       ]);
       const rows=items.results||[],matches=scope==="system"?new Map():await linkedContacts(env,rows,url);
-      const summary={pending:0,responded:0,historical:0,system:0,reviewed:0,dismissed:0};
+      const summary={pending:0,attention:0,responded:0,historical:0,system:0,reviewed:0,dismissed:0};
       for(const row of counts.results||[]){
         const key=row.status==="pending"?(row.queue_state==="active"?"pending":row.queue_state):row.status;
         if(Object.hasOwn(summary,key))summary[key]+=Number(row.n)||0;
       }
-      return json({ok:true,source:"zoho_signals",kind:"human_review_queue",scope,page,page_size:pageSize,
+      const coverage=await db.prepare("SELECT COUNT(*) AS indexed,COUNT(s.message_id) AS analyzed, "+
+        "SUM(CASE WHEN s.message_id IS NULL THEN 1 ELSE 0 END) AS unclassified, "+
+        "SUM(CASE WHEN s.message_id IS NOT NULL AND s.signal='ambiguous' AND t.message_id IS NULL THEN 1 ELSE 0 END) AS ambiguous_without_task "+
+        "FROM control_mail_headers h LEFT JOIN control_mail_signals s ON s.mailbox=h.mailbox AND s.folder_kind=h.folder_kind AND s.message_id=h.message_id "+
+        "LEFT JOIN control_review_tasks t ON t.mailbox=h.mailbox AND t.folder_kind=h.folder_kind AND t.message_id=h.message_id "+
+        "WHERE h.mailbox=? AND h.folder_kind='incoming'").bind(MAILBOX).first();
+      return json({ok:true,source:"zoho_signals",kind:"human_review_queue",scope,page,page_size:pageSize,coverage,
         active_days:ACTIVE_DAYS,filtered_total:Number(rows[0]?.filtered_total||0),
-        counts:{...summary,pending_total:summary.pending+summary.responded+summary.historical+summary.system},
+        counts:{...summary,pending_total:summary.pending+summary.attention+summary.responded+summary.historical+summary.system},
         tasks:rows.map(({message_id,status,revision,created_ms,external_email,thread_id,message_ms,topic,signal,confidence,reason_code,queue_state,triage_reason})=>{
           const addr=normalizeEmail(external_email),linked=matches.get(addr)||{matches:[],association:"unknown"};
           return {message_id,status,revision,created_ms,external_email:addr,thread_id,
             message_ms,topic,signal,confidence,reason_code,queue_state,triage_reason,...linked,requires_review:true};
         }),
-        limits:["A fila diária mostra sinais recentes sem envio posterior observado. Outro envio para o mesmo endereço não prova resposta à mesma conversa.",
-          "Mensagens antigas, sinais anteriores e notificações ficam separados, não apagados. Uma nova mensagem pode voltar à fila.",
+        limits:["Envios noutras conversas, decisões comerciais, datas antigas e contexto incerto exigem revisão; não são resolvidos automaticamente.",
+          "A cobertura de análise é distinta da indexação. Mensagens antigas e sinais anteriores permanecem acessíveis.",
           "Concluir ou descartar uma tarefa não altera contactos, booking ou finanças."]});
     }
     if(request.method!=="PATCH")return error("method_not_allowed",405);

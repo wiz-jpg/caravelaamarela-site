@@ -1,7 +1,7 @@
 /* Preview-only Zoho mail interpretation, based on explicit readable content.
  * Never store bodies, subjects, snippets or attachments. Heuristic signals
  * require operator review; do not update booking status or authorize outreach. */
-import {automaticSender} from "./control-mail-triage.js";
+import {automaticSender,actionableSystemSender} from "./control-mail-triage.js";
 const ADDRESS=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const firstMessage=text=>{
   const s=String(text||"").slice(0,120000)
@@ -22,19 +22,19 @@ export function interpretMailContent({content="",subject="",direction="incoming"
   // The subject is used in memory only, never persisted.
   const raw=(String(subject||"").slice(0,200)+" "+body).normalize("NFD")
    .replace(/[\u0300-\u036f]/g,"").toLowerCase();
-  const topic=/\b(booking|concerto|concert|festival|palco|cach[eê]t|show|gig|atua[cç]ao|live music|tour|tournee|touring|agenda de espetaculos)\b/.test(raw)?"booking":
+  const topic=/\b(booking|concerto|concert|concierto|festival|palco|escenario|cach[eê]t|cache|show|gig|atuacao|actuacion|live music|tour|tournee|touring|gira|agenda de espetaculos)\b/.test(raw)?"booking":
    /\b(parceria|patrocin|sponsor|partnership|colaboracao|apoio cultural|apoio de transporte)\b/.test(raw)?"partnership":
-   /\b(entrevista|imprensa|press release|radio|reportagem|review|editorial|noticia|divulgacao)\b/.test(raw)?"press":"other";
+   /\b(entrevista|imprensa|prensa|press release|radio|reportagem|review|editorial|noticia|divulgacao|difusion)\b/.test(raw)?"press":"other";
   if(direction!=="incoming")return {topic,signal:"none",confidence:"insufficient",reason_code:"outgoing_context"};
   // Only classify the new message, not quoted earlier exchanges.
   const current=body.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
-  if(/\b(nao temos interesse|sem interesse|nao estamos interessados|nao sera possivel|nao conseguimos receber|infelizmente nao|proposta recusada|not interested|unfortunately we cannot|we have to decline|unable to accommodate|no availability)\b/.test(current))
+  if(/\b(nao temos interesse|sem interesse|nao estamos interessados|nao sera possivel|nao conseguimos receber|infelizmente nao|proposta recusada|not interested|unfortunately we cannot|we have to decline|unable to accommodate|no availability|no estamos interesados|no sera posible|no podemos|lamentablemente no)\b/.test(current))
     return {topic,signal:"decline",confidence:"rule_based",reason_code:"negative_expression"};
-  if(/\b(confirmamos (?:a |o |esta |este )?(?:data|concerto|evento|show|contratacao)|fica confirmado|esta confirmado|contrato (?:assinado|fechado)|we confirm the booking|booking is confirmed)\b/.test(current))
+  if(/\b(confirmamos (?:a |o |esta |este )?(?:data|concerto|evento|show|contratacao)|fica confirmado|esta confirmado|contrato (?:assinado|fechado)|we confirm the booking|booking is confirmed|confirmamos la fecha|confirmamos el concierto|queda confirmado)\b/.test(current))
     return {topic,signal:"possible_confirmation",confidence:"rule_based",reason_code:"confirmation_expression"};
-  if(/\b(temos interesse|estamos interessados|gostariamos de|teremos todo o gosto|vamos analisar|gostavamos de|we are interested|we would love|happy to discuss|sounds interesting)\b/.test(current))
+  if(/\b(temos interesse|estamos interessados|gostariamos de|teremos todo o gosto|vamos analisar|gostavamos de|we are interested|we would love|happy to discuss|sounds interesting|estamos interesados|nos interesa|nos gustaria|queremos hablar)\b/.test(current))
     return {topic,signal:"interest",confidence:"rule_based",reason_code:"interest_expression"};
-  if(topic!=="other"&&/\?/.test(current))
+  if(topic!=="other"&&(/[?¿]/.test(current)||/\b(enviem|envia-nos|enviad|envien|mandad|manden|send us|please send|precisamos de|necesitamos|aguardamos|we need|podem enviar)\b/.test(current)))
     return {topic,signal:"needs_reply",confidence:"rule_based",reason_code:"business_question"};
   return {topic,signal:"ambiguous",confidence:"insufficient",reason_code:topic==="other"?"unrelated_or_unclear":"context_needs_review"};
 }
@@ -59,7 +59,9 @@ export async function interpretIndexedMessages(db,mailbox,readContent,{limit=6}=
     try{
       const address=String(msg.from_email||"").trim().toLowerCase();
       let finding;
-      if(automaticSender(address)){
+      if(actionableSystemSender(address)){
+        finding={topic:"other",signal:"ambiguous",confidence:"insufficient",reason_code:"technical_action"};
+      }else if(automaticSender(address)){
         finding={topic:"other",signal:"none",confidence:"insufficient",reason_code:"automatic_sender"};
       }else{
         const result=await readContent({folderId:msg.folder_id,messageId:msg.message_id});

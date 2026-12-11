@@ -70,7 +70,7 @@
    row("finance","Finanças",unpaid.filter(x=>x.type==="income").length+" a receber · "+unpaid.filter(x=>x.type==="expense").length+" a pagar","Movimentos registados ainda pendentes","green"),
    row("partnerships","Parcerias",partnerships.length+" parcerias em acompanhamento","Colaborações e contactos estratégicos","blue"),
    row("contacts","Rede",network+" contactos com revisão registada",get("contacts").length+" fichas operacionais","blue"),
-   row("mail","Correspondência",mail.ok?(counts.pending||0)+" por rever · "+(counts.attention||0)+" a esclarecer":"Por consultar",mail.ok&&Number(mail.coverage?.unclassified)>0?"Análise ainda incompleta":"Histórico e sinais de acompanhamento","neutral")
+   row("mail","Correspondência",mail.ok?(counts.pending||0)+" respostas recentes a verificar":"Por consultar",mail.ok&&Number(mail.coverage?.unclassified)>0?"Análise ainda incompleta":"Arquivo e exceções disponíveis na Correspondência","neutral")
   ];
   const relevant=open.filter(x=>{
    if(x.kind==="booking"&&x.record){
@@ -85,8 +85,8 @@
   const upcoming=confirmed.map(x=>({date:x.event_date,title:x.contact_name||x.subject||"Concerto",artist:x.artist||"",record:x,kind:"booking"}))
     .concat(planned.filter(x=>x.kind!=="deadline").map(x=>({date:x.start_date,title:x.title,artist:x.artist||"",record:x,kind:"agenda"})))
     .filter(x=>x.date>=today&&x.title).sort((a,b)=>a.date.localeCompare(b.date));
-  const focus=relevant.filter(x=>x.bucket==="action"||x.bucket==="decision").sort((a,b)=>Number(b.overdue)-Number(a.overdue)||(a.due_date||"9999").localeCompare(b.due_date||"9999")||Number(b.priority==="high")-Number(a.priority==="high"));
-  return {areas,focus,upcoming,all:items};
+  const focus=relevant.filter(x=>x.bucket==="action"||x.bucket==="decision").sort((a,b)=>Number(b.overdue)-Number(a.overdue)||Number(b.priority==="high")-Number(a.priority==="high")||(a.due_date||"9999").localeCompare(b.due_date||"9999")||String(a.title).localeCompare(String(b.title),"pt-PT"));
+  return {areas,focus,waiting:relevant.filter(x=>x.bucket==="waiting"),planned:relevant.filter(x=>x.bucket==="upcoming"),upcoming,all:items};
  }
  const api={project,ownerKey,overview};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.CaravelaWorkModel=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

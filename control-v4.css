@@ -129,3 +129,12 @@
 #control-app .cc-practical-page .cc-native{margin-top:0}
 #control-app .cc-agenda-list>.cc-neutral{justify-self:start}
 #control-app .cc-nav-more>button .cc-nav-text{overflow-wrap:anywhere}
+
+/* Short triage rows, with optional operations tucked away. */
+#control-app .cc-review-task-filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+#control-app .cc-review-task-filters label{flex:1;min-width:170px;max-width:330px}
+#control-app .cc-review-task-filters select{min-height:37px;padding:8px 10px;border:1px solid var(--cc-line);border-radius:7px;background:#1a1b1e;color:var(--cc-text);font-size:13px}
+#control-app .cc-review-task{padding:12px 14px;margin:6px 0}
+#control-app .cc-review-task>.cc-lead{font-size:12px;margin:4px 0}
+#control-app .cc-review-task-actions{gap:7px;margin:8px 0 0}
+#control-app .cc-mail-actions-more>summary{cursor:pointer;color:var(--cc-muted);font-size:12px;margin-top:8px}

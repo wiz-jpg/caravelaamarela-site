@@ -71,7 +71,28 @@ export function prepare(row,state){
  const k=row.k,r={...row.record},all=state[k]||[];
  const label=title(k,r);
  const result=(state,reason,record=null)=>({state,reason,title:label,record});
- const found=all.find(x=>x.id===r.id);
+ const found=k==="work_items"&&row.op==="patch"&&r.source_ref?all.find(x=>x.source_ref===r.source_ref):all.find(x=>x.id===r.id);
+ if(row.op==="patch"&&k==="work_items"){
+  // Exact Gmail source identity, a newer evidence reference and compare-and-
+  // swap of every modified field. Never overwrite the team's owner or notes.
+  const allowed=["next_step","due_date","status","priority","source_version","evidence_reference"];
+  const keys=Object.keys(r).filter(x=>!["id","source_ref","expected"].includes(x));
+  if(!found||!/^gmail:[a-f0-9]{8,40}$/.test(r.source_ref||"")||
+     !keys.length||keys.some(x=>!allowed.includes(x))||
+     !["action","waiting","decision"].includes(r.status)||
+     typeof r.source_version!=="string"||!/^[a-f0-9]{8,40}$/.test(r.source_version)||
+     typeof r.evidence_reference!=="string"||!r.evidence_reference.startsWith("https://mail.google.com/")||
+     !r.evidence_reference.endsWith("/"+r.source_version))
+   return result("review","sensitive_change_requires_human");
+  if(keys.every(key=>exact(found[key],r[key])))return result("preserved","already_current");
+  if(r.source_version===found.source_version||!isPlain(r.expected)||
+     Object.keys(r.expected).length!==keys.length||
+     keys.some(key=>!Object.prototype.hasOwnProperty.call(r.expected,key)||!exact(found[key],r.expected[key])))
+   return result("review","previous_value_changed");
+  const next={...found,...Object.fromEntries(keys.map(key=>[key,r[key]])),revision:found.revision};
+  if(!validateNative(k,next))return result("review","invalid_patch");
+  return result("apply","gmail_context_update",next);
+ }
  if(row.op==="patch"){
   if(!found)return result("review","revision_or_record_missing");
   if(r.revision&&r.revision!==found.revision)return result("review","revision_or_record_missing");

@@ -89,7 +89,7 @@
   x.association==="shared_email"?"Email partilhado: escolher entidade manualmente":
   x.association==="restricted"?"Contacto com restrições — não contactar automaticamente":
   "Identidade por confirmar";
- async window.addEventListener("caravela-mail-focus",e=>{
+ window.addEventListener("caravela-mail-focus",e=>{
   const d=e.detail||{};filter.value="all";search.value=d.address||"";scopeSelect.value=queueLabels[d.scope]?d.scope:"active";page=0;focusTaskId=d.id||"";void load();
  });
  function openTask(task){
@@ -301,6 +301,10 @@
   actions.append(btn("Marcar como tratado",()=>decide(task,"reviewed"),"cc-neutral"));
   secondary.append(btn("Descartar sinal",()=>decide(task,"dismissed")));
   extra.append(secondary);
+  if(task.queue_state!=="system"){
+    const plan=btn("Delegar / definir próximo passo",()=>window.dispatchEvent(new CustomEvent("caravela-work-mail",{detail:{task}})));
+    extra.append(plan);
+  }
   article.append(actions,extra);return article;
  }
  function drawQueue(){

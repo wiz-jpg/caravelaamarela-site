@@ -17,10 +17,10 @@
   side.innerHTML =
     '<div class="cc-logo"><span class="cc-mark">C</span><div><strong>CARAVELA<br>CONTROL</strong><small>Workspace privado</small></div></div>' +
     '<nav class="cc-nav" aria-label="Navegação principal"><div class="cc-nav-label">Trabalho diário</div>' +
-    '<button type="button" data-view="dashboard"><span class="cc-nav-symbol">◫</span><span class="cc-nav-text">Início</span></button>' +
+    '<button type="button" data-view="dashboard"><span class="cc-nav-symbol">◫</span><span class="cc-nav-text">Hoje</span></button>' +
     '<button type="button" data-view="booking" data-min-role="manager"><span class="cc-nav-symbol">◇</span><span class="cc-nav-text">Booking</span></button>' +
     '<button type="button" data-view="agenda" data-min-role="manager"><span class="cc-nav-symbol">▦</span><span class="cc-nav-text">Agenda</span></button>' +
-    '<button type="button" data-view="contacts" data-min-role="manager"><span class="cc-nav-symbol">✉</span><span class="cc-nav-text">Emails e contactos</span></button>' +
+    '<button type="button" data-view="contacts" data-min-role="manager"><span class="cc-nav-symbol">✉</span><span class="cc-nav-text">Inbox</span></button>' +
     '<button type="button" data-view="press" data-min-role="manager"><span class="cc-nav-symbol">▤</span><span class="cc-nav-text">Imprensa</span></button>' +
     '<details class="cc-nav-more" data-min-role="manager"><summary><span class="cc-nav-symbol">◎</span><span class="cc-nav-text">Gestão</span></summary>' +
     '<button type="button" data-view="other-contacts" data-min-role="manager"><span class="cc-nav-symbol">▣</span><span class="cc-nav-text">Rede de contactos</span></button>' +
@@ -58,7 +58,7 @@
   views.id = "cc-views";
   top.after(views);
   const viewInfo = [
-    ["dashboard", "Início", "O que precisa da tua atenção."],
+    ["dashboard", "Hoje", "O trabalho da equipa, por prioridade."],
     ["press", "Imprensa", "Meios de comunicação, campanhas de lançamento e divulgação de concertos."],
     ["other-contacts", "Rede de contactos", "Artistas, agências, serviços e outras relações."],
     ["contacts", "Emails e contactos", "Rever mensagens ou pesquisar uma ficha."],
@@ -350,5 +350,5 @@
     if (meta) meta.textContent = "Modo de transição · Preview";
     openView("sources");
   }
-  window.CaravelaControlApp = { openView, legacyMode };
+  window.CaravelaControlApp = { openView, legacyMode, getUser:()=>currentUser, getView:()=>active };
 })();

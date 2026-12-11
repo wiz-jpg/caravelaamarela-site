@@ -29,10 +29,10 @@ export async function materializeMailReviewTasks(db,{limit=80,now=Date.now()}={}
     "FROM control_mail_signals s "+
     "LEFT JOIN control_review_tasks t "+
     "ON t.mailbox=s.mailbox AND t.folder_kind=s.folder_kind AND t.message_id=s.message_id "+
-    "WHERE s.mailbox=? AND s.folder_kind='incoming' AND s.confidence='rule_based' "+
+    "WHERE s.mailbox=? AND s.folder_kind='incoming' "+
     "AND s.external_email IS NOT NULL AND s.external_email<>? "+
     "AND (("+actionableSystemSQL("s.external_email")+") OR (NOT "+automaticSenderSQL("s.external_email")+" AND ("+
-      "(s.topic IN ('booking','partnership','press') AND s.signal IN ('interest','decline','possible_confirmation','needs_reply','ambiguous')) "+
+      "(s.topic IN ('booking','partnership','press') AND (s.confidence='rule_based' AND s.signal IN ('interest','decline','possible_confirmation','needs_reply') OR s.signal='ambiguous')) "+
       "OR (s.signal='ambiguous' AND s.reason_code IN ('unrelated_or_unclear','no_readable_content') AND s.message_ms>=?)"+
     "))) "+
     "AND t.message_id IS NULL ORDER BY s.observed_ms DESC LIMIT ?"

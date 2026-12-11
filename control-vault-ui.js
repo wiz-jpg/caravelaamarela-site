@@ -119,7 +119,7 @@
   };
   window.CaravelaNativeTransport={
     request(kind,method="GET",entry=null){
-      if(!["contacts","booking","finance","opportunities","press_plans","booking_reviews","agenda","archive","export"].includes(kind)||!["GET","POST","PATCH","DELETE"].includes(method)||
+      if(!["contacts","booking","finance","opportunities","press_plans","booking_reviews","agenda","work_items","archive","export"].includes(kind)||!["GET","POST","PATCH","DELETE"].includes(method)||
          (method==="DELETE"&&!["booking","contacts"].includes(kind))||
          ((kind==="archive"||kind==="export")&&method!=="GET"))
         throw Error("Operação CRM inválida.");

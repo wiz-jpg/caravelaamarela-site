@@ -12,16 +12,20 @@ const states={action:"A fazer",decision:"A decidir",waiting:"A aguardar",upcomin
 const workspace=mk("section",undefined,"cc-workspace-today"),bar=mk("div",undefined,"cc-work-top"),title=mk("div");
 title.append(mk("small","TRABALHO DA EQUIPA"),mk("h2","Próximas ações"));bar.append(title,button("+ Registo rápido",()=>edit({kind:"work_items",title:"",status:"action",priority:"medium",channel:"other"}),"cc-primary"));
 const who=mk("div",undefined,"cc-work-filters"),phase=mk("div",undefined,"cc-work-filters"),counts=mk("div",undefined,"cc-work-counts"),list=mk("div",undefined,"cc-work-list"),notice=mk("p","A consultar prioridades…","cc-work-notice"),inbox=mk("div",undefined,"cc-work-inbox");
-notice.setAttribute("role","status");workspace.append(bar,who,counts,phase,notice,list,inbox);
+notice.setAttribute("role","status");workspace.append(bar,who,counts,inbox,phase,notice,list);
 root.querySelector(".cc-panel-head")?.after(workspace);
 const details=mk("details",undefined,"cc-work-details");details.append(mk("summary","Planeamento, prospeção e histórico"));
+details.addEventListener("toggle",()=>{if(details.open)window.dispatchEvent(new Event("caravela-legacy-home-open"))});
 for(const child of [...root.children])if(child!==workspace&&!child.matches(".cc-panel-head"))details.append(child);
 root.append(details);
 const modal=mk("dialog",undefined,"cc-work-dialog");app.append(modal);
 let data={},mail={},items=[],person="Equipa",mode="action",loading=false,dirty=false,epoch=0,max=12,editorBusy=false;
-const ownerButtons=new Map(),modeButtons=new Map();
-for(const name of ["Equipa","Sérgio","Ana","Sem responsável","Outro"]){const b=button(name,()=>{person=name;max=12;render()});ownerButtons.set(name,b);who.append(b)}
-for(const [key,label] of Object.entries(states)){const b=button(label,()=>{mode=key;max=12;render()});modeButtons.set(key,b);phase.append(b)}
+const modeButtons=new Map();
+const ownerSelect=mk("select");ownerSelect.setAttribute("aria-label","Responsável");
+for(const name of ["Equipa","Sérgio","Ana","Sem responsável","Outro"]){const option=mk("option",name);option.value=name;ownerSelect.append(option)}
+ownerSelect.onchange=()=>{person=ownerSelect.value;max=12;render()};who.append(ownerSelect);
+const unassigned=button("Sem responsável",()=>{person="Sem responsável";ownerSelect.value=person;mode="action";max=12;render()});who.append(unassigned);
+for(const key of ["upcoming","done"]){const b=button(states[key],()=>{mode=key;max=12;render()});modeButtons.set(key,b);phase.append(b)}
 function openSource(r){
  const ref=r.source_ref||"",kind=ref.split(":")[0]||r.kind;
  if(kind==="gmail"){if(/^https:\/\/mail\.google\.com\//.test(r.evidence_reference||""))window.open(r.evidence_reference,"_blank","noopener,noreferrer");return}
@@ -30,11 +34,12 @@ function openSource(r){
  if(kind==="booking"&&r.record?.id)window.dispatchEvent(new CustomEvent("caravela-board-open-booking",{detail:{record:r.record}}));
 }
 function render(){
- for(const [key,b] of ownerButtons)b.setAttribute("aria-pressed",String(key===person));
+ ownerSelect.value=person;
+ unassigned.textContent="Sem responsável · "+items.filter(x=>x.owner_label==="Sem responsável"&&x.bucket!=="done").length;
  const relevant=items.filter(x=>person==="Equipa"||x.owner_label===person);counts.replaceChildren();
  for(const key of ["action","decision","waiting"]){
   const num=relevant.filter(x=>x.bucket===key).length,b=button("",()=>{mode=key;max=12;render()},"cc-work-metric");
-  b.dataset.state=key;b.append(mk("strong",num),mk("span",states[key]));counts.append(b);
+  b.dataset.state=key;b.setAttribute("aria-pressed",String(mode===key));b.append(mk("strong",num),mk("span",states[key]));counts.append(b);
  }
  for(const [key,b] of modeButtons)b.setAttribute("aria-pressed",String(key===mode));
  list.replaceChildren();const visible=relevant.filter(x=>x.bucket===mode);
@@ -49,8 +54,11 @@ function render(){
  if(!visible.length)list.append(mk("p","Nenhuma tarefa nesta vista.","cc-work-empty"));
  if(visible.length>max)list.append(button("Ver mais ("+(visible.length-max)+")",()=>{max+=12;render()}));
  inbox.replaceChildren();const cov=mail.coverage||{},c=mail.counts||{};
- const heading=mk("div",undefined,"cc-work-inbox-head");heading.append(mk("strong","Correspondência por triar"),button("Abrir Inbox",()=>window.CaravelaControlApp?.openView("contacts")));
- inbox.append(heading,mk("p",mail.ok?(c.pending||0)+" por responder · "+(c.attention||0)+" a esclarecer":"Estado da correspondência indisponível"));
+ const heading=mk("div",undefined,"cc-work-inbox-head");heading.append(mk("strong","Correspondência"),button("Abrir Inbox",()=>window.CaravelaControlApp?.openView("contacts")));
+ inbox.append(heading);
+ const go=scope=>{window.CaravelaControlApp?.openView("contacts");window.dispatchEvent(new CustomEvent("caravela-mail-focus",{detail:{scope}}))};
+ if(mail.ok){const actions=mk("div",undefined,"cc-work-row-actions");actions.append(button((c.pending||0)+" por responder",()=>go("active")),button((c.attention||0)+" a esclarecer",()=>go("attention")));inbox.append(actions)}
+ else inbox.append(mk("p","Estado da correspondência indisponível"));
  if(mail.ok&&Number(cov.unclassified)>0)inbox.append(mk("small",cov.unclassified+" mensagens indexadas ainda sem análise. A fila não representa toda a caixa de correio."));
  if(mail.ok&&Number(cov.ambiguous_without_task)>0)inbox.append(mk("small",cov.ambiguous_without_task+" sinais ambíguos sem tarefa; consultar email original quando necessário."));
 }
@@ -138,8 +146,13 @@ function syncNav(view){
  more.setAttribute("aria-current",navButtons.has(view)?"false":"page");
 }
 window.addEventListener("caravela-control-view-opened",e=>{syncNav(e.detail?.view);if(e.detail?.view==="dashboard")void load()});
-window.addEventListener("caravela-control-authenticated",()=>{syncNav("dashboard");void load()});
+window.addEventListener("caravela-control-authenticated",e=>{
+ const user=e.detail?.user||window.CaravelaControlApp?.getUser();
+ const key=model.ownerKey((user?.display_name||"")+" "+(user?.username||""));
+ person=["Sérgio","Ana"].includes(key)?key:"Equipa";ownerSelect.value=person;
+ syncNav("dashboard");void load();
+});
 for(const event of ["caravela-control-booking-updated","caravela-control-contacts-updated","caravela-control-agenda-updated","caravela-control-bridge-updated"])window.addEventListener(event,()=>void load());
-window.addEventListener("caravela-control-signed-out",()=>{epoch++;data={};mail={};items=[];modal.close();menu.close();render()});
+window.addEventListener("caravela-control-signed-out",()=>{epoch++;data={};mail={};items=[];person="Equipa";mode="action";modal.close();menu.close();render()});
 setInterval(()=>{if(!document.hidden&&!root.hidden)void load()},180000);
 })();

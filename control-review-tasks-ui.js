@@ -263,7 +263,7 @@
  }
  function taskCard(task){
   const article=make("article",undefined,"cc-review-task");
-  article.dataset.messageId=task.message_id;
+  article.dataset.messageId=task.message_id;article.dataset.state=task.queue_state;
   const top=make("div",undefined,"cc-review-task-head");
   const name=task.association==="unique_candidate"?task.matches?.[0]?.name:"";
   top.append(make("strong",name||task.external_email||"Remetente desconhecido"),
@@ -313,6 +313,7 @@
   items.replaceChildren();
   info.textContent=total+" "+queueLabels[data.scope].toLowerCase()+
     (data.scope==="active"?" · respostas recentes":"")+(data.scope==="attention"?" · inclui assuntos antigos e ambíguos":"");
+  if(data.scope==="active"&&data.counts?.attention)info.textContent+=" · "+data.counts.attention+" assuntos a esclarecer";
   const totalPages=Math.max(1,Math.ceil(total/(data.page_size||20)));
   pageInfo.textContent="Página "+(data.page+1)+" de "+totalPages;
   previous.disabled=data.page===0||loading;

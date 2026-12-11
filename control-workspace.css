@@ -67,3 +67,15 @@
  #control-app .cc-review-task-filters select,#control-app .cc-review-task-filters input{min-height:44px;font-size:16px}
  #control-app .cc-work-dialog{max-height:92dvh;width:96vw;padding:15px}
 }
+
+#control-app .cc-work-filters select{min-height:44px;padding:8px 12px;font-size:16px;flex:1;min-width:120px;max-width:290px;background:#1c2330;border:1px solid #53627a;border-radius:10px;color:#e3eaf5}
+#control-app .cc-work-metric[aria-pressed=true]{border:2px solid #e9c462}
+#control-app .cc-work-inbox{margin:12px 0}
+#control-app .cc-work-inbox-head{margin-bottom:8px}
+#control-app .cc-work-inbox .cc-neutral{font-size:12px;min-height:44px}
+#control-app .cc-work-details{margin-bottom:20px}
+#control-app .cc-review-task[data-state=attention]{border-left:3px solid #c3a9f4}
+#control-app .cc-review-task[data-state=active]{border-left:3px solid #e9c462}
+#control-app .cc-review-task[data-state=assigned]{border-left:3px solid #91bdf5}
+#control-app .cc-agenda-alert{color:#f3aaaa}
+@media(max-width:699px){#control-app .cc-work-filters select{max-width:none}#control-app .cc-work-inbox-head>button{padding:9px 10px}#control-app .cc-work-metric{min-height:77px;padding:10px}#control-app .cc-work-metric strong{font-size:23px}}

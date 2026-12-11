@@ -12,7 +12,7 @@ export function validateWorkItem(input){
  }
  if(!r.title||!r.next_step||!date(r.due_date)||!["action","waiting","decision","done"].includes(input.status)||!["high","medium","low"].includes(input.priority))return null;
  if(input.status==="waiting"&&!r.due_date)return null;
- if(r.source_ref&&!SOURCE.test(r.source_ref))return null;
+ if(r.source_ref&&(!SOURCE.test(r.source_ref)||r.source_ref!==r.source_ref.toLowerCase()))return null;
  if(r.source_ref&&!r.source_ref.startsWith("gmail:")&&!r.source_version)return null;
  if(r.source_ref.startsWith("gmail:")&&!r.evidence_reference.startsWith("https://mail.google.com/"))return null;
  if(input.status==="done"&&!r.notes)return null;

@@ -54,7 +54,7 @@ function call(method="GET",body=null,token=ADMIN,headers={}){
 }
 test("one pending task per real Zoho message; irrelevant, ambiguous and noreply messages excluded",async()=>{
  insert("100");insert("101","noreply@example.test");insert("102","editor@example.test","press","needs_reply");
- insert("103","contact@example.test","other","interest");insert("104","fest@example.test","booking","ambiguous","insufficient");
+ insert("103","contact@example.test","other","interest");insert("104","fest@example.test","other","ambiguous","insufficient");
  const out=await materializeMailReviewTasks(env.ZOHO_DB);
  assert.equal(out.created,2);
  assert.equal((await materializeMailReviewTasks(env.ZOHO_DB)).created,0);
@@ -226,14 +226,17 @@ test("later sends separate old signals even when thread IDs differ; no commercia
  await materializeMailReviewTasks(env.ZOHO_DB);
  const data=await (await call()).json();
  assert.equal(data.counts.pending,1);
- assert.equal(data.counts.responded,3);
+ assert.equal(data.counts.responded,1);
+ assert.equal(data.counts.attention,2);
  assert.equal(data.counts.pending_total,4);
  assert.deepEqual(data.tasks.map(x=>x.message_id),["1003"]);
  const url=new URL(HOST+"/api/control/mail/review-tasks?scope=responded&page=0");
  const archived=await handleControl(new Request(url,{headers:{Authorization:"Bearer "+ADMIN}}),env,url);
  const archive=await archived.json();
- assert.deepEqual(archive.tasks.map(x=>x.message_id).sort(),["1001","1002","1004"]);
- assert.equal(archive.tasks.find(x=>x.message_id==="1004").triage_reason,"later_recipient");
+ assert.deepEqual(archive.tasks.map(x=>x.message_id).sort(),["1001"]);
+ const attention=await listScope("attention");
+ assert.equal(attention.tasks.find(x=>x.message_id==="1004").triage_reason,"later_recipient");
+ assert.equal(attention.tasks.find(x=>x.message_id==="1002").triage_reason,"decision_unverified");
  assert.equal(archive.tasks.find(x=>x.message_id==="1001").triage_reason,"later_same_thread");
  assert.equal(sql.prepare("SELECT COUNT(*) n FROM control_review_tasks WHERE status='pending'").get().n,4);
  assert.equal(sql.prepare("SELECT COUNT(*) n FROM control_decision_events").get().n,0);
@@ -249,7 +252,7 @@ test("earlier sends and malformed recipients never suppress recent signals; miss
  stmt.run(ADDRESS,"outgoing","1022","12",ADDRESS,"invalid",STAMP+1000,"123",STAMP+1000);
  await materializeMailReviewTasks(env.ZOHO_DB);
  const data=await (await call()).json();
- assert.equal(data.counts.pending,2);assert.equal(data.counts.historical,1);assert.equal(data.counts.responded,0);
+ assert.equal(data.counts.pending,2);assert.equal(data.counts.attention,1);assert.equal(data.counts.responded,0);
 });
 
 async function listScope(scope,query=""){
@@ -266,9 +269,10 @@ test("existing technical false positives and old mail leave daily work without d
  await materializeMailReviewTasks(env.ZOHO_DB);
  const a=await listScope("active");
  assert.deepEqual(a.tasks.map(x=>x.message_id),["1103"]);
- assert.equal(a.counts.system,2);assert.equal(a.counts.historical,1);
- assert.equal((await listScope("system")).tasks.length,2);
- assert.equal((await listScope("historical")).tasks[0].message_id,"1104");
+ assert.equal(a.counts.attention,3);assert.equal(a.counts.historical,0);
+ const attention=await listScope("attention");
+ assert.deepEqual(attention.tasks.map(x=>x.message_id).sort(),["1101","1102","1104"]);
+ assert.equal(attention.tasks.find(x=>x.message_id==="1104").triage_reason,"decision_unverified");
  assert.equal(sql.prepare("SELECT COUNT(*) n FROM control_review_tasks WHERE status='pending'").get().n,4);
 });
 test("newer incoming signal returns to daily work after earlier send and supersedes only same-thread older signals",async()=>{

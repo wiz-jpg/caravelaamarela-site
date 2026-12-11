@@ -72,7 +72,7 @@
   };
   // Private human-review queue; no send, mail-body access or booking mutation.
   window.CaravelaMailReviewTasks={
-    list(scope="active",page=0,signal="all",q=""){return api("mail/review-tasks?"+new URLSearchParams({scope:["active","responded","historical","system"].includes(scope)?scope:"active",page:String(Math.max(0,Math.trunc(page)||0)),signal,q}),{method:"GET"});},
+    list(scope="active",page=0,signal="all",q=""){return api("mail/review-tasks?"+new URLSearchParams({scope:["active","attention","assigned","responded","historical","system"].includes(scope)?scope:"active",page:String(Math.max(0,Math.trunc(page)||0)),signal,q}),{method:"GET"});},
     resolveBooking(message_id,task_revision,booking_method,record){
       return api("mail/resolve-booking",{
         method:"POST",headers:{"Content-Type":"application/json","X-Caravela-Request":"1"},
@@ -119,7 +119,7 @@
   };
   window.CaravelaNativeTransport={
     request(kind,method="GET",entry=null){
-      if(!["contacts","booking","finance","opportunities","press_plans","booking_reviews","agenda","archive","export"].includes(kind)||!["GET","POST","PATCH","DELETE"].includes(method)||
+      if(!["contacts","booking","finance","opportunities","press_plans","booking_reviews","agenda","work_items","archive","export"].includes(kind)||!["GET","POST","PATCH","DELETE"].includes(method)||
          (method==="DELETE"&&!["booking","contacts"].includes(kind))||
          ((kind==="archive"||kind==="export")&&method!=="GET"))
         throw Error("Operação CRM inválida.");

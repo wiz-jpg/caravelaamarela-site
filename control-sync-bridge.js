@@ -3,7 +3,7 @@
 import {handleNative,nativeArchive,validateNative} from "./control-native.js";
 const HEAD=["update_id","created_at","kind","operation","record_json","evidence_reference"];
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const KINDS=new Set(["contacts","booking","agenda","opportunities","press_plans"]);
+const KINDS=new Set(["contacts","booking","agenda","opportunities","press_plans","work_items"]);
 const BRIDGE_VERSION=2;
 const RECHECK=new Set(["invalid_origin","bridge_operation_forbidden","invalid_id","invalid_record","invalid_native_record","revision_conflict","record_exists","possible_duplicate","possible_duplicate_contact","historical_contact_exists","existing_contact","invalid_patch"]);
 const isPlain=x=>!!x&&typeof x==="object"&&!Array.isArray(x);
@@ -94,6 +94,11 @@ export function prepare(row,state){
   return result("apply","metadata_patch",next);
  }
  if(found)return result("preserved","record_exists");
+ if(k==="work_items"){
+   if(row.op!=="create"||!/^gmail:/.test(r.source_ref||"")||r.status==="done")return result("review","sensitive_change_requires_human");
+   if(all.some(x=>x.source_ref===r.source_ref))return result("review","existing_record_differs");
+   return validateNative(k,r)?result("apply","new_record",r):result("review","invalid_native_record");
+ }
  const identical=all.filter(x=>identity(k,x)===identity(k,r));
  if(identical.length>1)return result("review","possible_duplicate");
  delete r.revision;
@@ -181,11 +186,11 @@ export async function processBridge(env,values,{limit=4}={}){
      outcome="review";reason=clean(d.error||"native_rejected").slice(0,80);
     }else{
      outcome=row.op==="create"?"created":"patched";
-     const list=state[row.k]||[];state[row.k]=[d.record,...list.filter(x=>x.id!==d.record.id)];
+     const list=state[row.k]||[];state[row.k]=[d.record,...list.filter(x=>x.id!==d.record.id)];p.record=d.record;
     }
    }
    const old=done.get(row.id);
-   const receipt={digest:row.digest,outcome,reason,title:p.title,kind:row.k,record_id:row.record.id,at:Date.now(),version:BRIDGE_VERSION,
+   const receipt={digest:row.digest,outcome,reason,title:p.title,kind:row.k,record_id:p.record?.id||row.record.id,at:Date.now(),version:BRIDGE_VERSION,
     ...(old?{previous:{outcome:old.outcome,reason:old.reason,at:old.at,version:old.version||1}}:{})};
    const key="bridge:receipt:"+row.id;
    if(old){

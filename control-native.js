@@ -1,6 +1,8 @@
 /* Caravela Control native working records — Preview only.
  * Append-only manual records. Historical snapshots, Zoho and Sheets are immutable.
  * Statuses require human-entered evidence; email observation never promotes a deal. */
+import {validateWorkItem,workItemId} from "./control-work-items.js";
+const WORK_OP="crm_work_item_v1";
 const CONTACT_OP="crm_contact_v1",BOOKING_OP="crm_booking_v1",FINANCE_OP="crm_finance_v1",OPPORTUNITY_OP="crm_opportunity_v1",PRESS_OP="crm_press_plan_v1",REVIEW_OP="crm_booking_review_v1",AGENDA_OP="crm_agenda_v1";
 const FINANCE_TYPES=new Set(["income","expense"]);
 const FINANCE_CATEGORIES=new Set(["agency_commission","creative_service","other_income","travel","production","marketing","other_expense"]);
@@ -299,15 +301,15 @@ export function validateNative(kind,input){
   return kind==="contacts"?contact(input):kind==="booking"?booking(input):
     kind==="finance"?finance(input):kind==="opportunities"?opportunity(input):
     kind==="press_plans"?pressPlan(input):
-    kind==="booking_reviews"?bookingReview(input):kind==="agenda"?agenda(input):null;
+    kind==="booking_reviews"?bookingReview(input):kind==="agenda"?agenda(input):kind==="work_items"?validateWorkItem(input):null;
 }
 const operation=kind=>kind==="contacts"?CONTACT_OP:kind==="booking"?BOOKING_OP:
   kind==="finance"?FINANCE_OP:kind==="opportunities"?OPPORTUNITY_OP:
   kind==="press_plans"?PRESS_OP:
-  kind==="booking_reviews"?REVIEW_OP:kind==="agenda"?AGENDA_OP:null;
+  kind==="booking_reviews"?REVIEW_OP:kind==="agenda"?AGENDA_OP:kind==="work_items"?WORK_OP:null;
 const prefix=kind=>kind==="contacts"?"crm-contact:":kind==="booking"?"crm-booking:":
   kind==="finance"?"crm-finance:":kind==="opportunities"?"crm-opportunity:":
-  kind==="booking_reviews"?"crm-booking-review:":kind==="agenda"?"crm-agenda:":"crm-press-plan:";
+  kind==="booking_reviews"?"crm-booking-review:":kind==="agenda"?"crm-agenda:":kind==="work_items"?"crm-work-item:":"crm-press-plan:";
 async function listAll(db,kind){
   const op=operation(kind);
   if(!op)return [];
@@ -422,13 +424,13 @@ export async function nativeExport(env){
  if(!env.ZOHO_DB)return fail("not_found",404);
  try{
   const count=await env.ZOHO_DB.prepare(
-    "SELECT COUNT(*) AS n FROM control_decision_events WHERE operation IN (?,?,?,?,?,?,?,?)"
-  ).bind(CONTACT_OP,BOOKING_OP,FINANCE_OP,OPPORTUNITY_OP,PRESS_OP,REVIEW_OP,AGENDA_OP,"partnership_record_v1").first();
+    "SELECT COUNT(*) AS n FROM control_decision_events WHERE operation IN (?,?,?,?,?,?,?,?,?)"
+  ).bind(CONTACT_OP,BOOKING_OP,FINANCE_OP,OPPORTUNITY_OP,PRESS_OP,REVIEW_OP,AGENDA_OP,"partnership_record_v1",WORK_OP).first();
   if((count?.n||0)>15000)return fail("export_event_limit",409);
   const result=await env.ZOHO_DB.prepare(
     "SELECT id,entity_id,artist_name,operation,decision,rationale,evidence_json,created_ms "+
-    "FROM control_decision_events WHERE operation IN (?,?,?,?,?,?,?,?) ORDER BY created_ms ASC,rowid ASC LIMIT 15001"
-  ).bind(CONTACT_OP,BOOKING_OP,FINANCE_OP,OPPORTUNITY_OP,PRESS_OP,REVIEW_OP,AGENDA_OP,"partnership_record_v1").all();
+    "FROM control_decision_events WHERE operation IN (?,?,?,?,?,?,?,?,?) ORDER BY created_ms ASC,rowid ASC LIMIT 15001"
+  ).bind(CONTACT_OP,BOOKING_OP,FINANCE_OP,OPPORTUNITY_OP,PRESS_OP,REVIEW_OP,AGENDA_OP,"partnership_record_v1",WORK_OP).all();
   const events=result.results||[];
   if(events.length!==(count?.n||0))return fail("export_incomplete",503);
   return out({schema:"caravela.crm.native-backup.v1",exported_at:new Date().toISOString(),
@@ -454,7 +456,7 @@ function appendRevision(db,kind,id,record,actor,revision,mailReview=null){
       "AND t.message_id=? AND t.status='pending' AND t.revision=? "+
       "AND s.topic='booking' AND s.confidence='rule_based' AND lower(s.external_email)=?)":"");
   const query=db.prepare(changeSql).bind(eventId,entity,
-    kind==="booking"||kind==="finance"||kind==="opportunities"||kind==="press_plans"||kind==="booking_reviews"||kind==="agenda"?record.artist:null,op,
+    kind==="booking"||kind==="finance"||kind==="opportunities"||kind==="press_plans"||kind==="booking_reviews"||kind==="agenda"||kind==="work_items"?record.artist:null,op,
     kind==="contacts"?record.contact_policy:record.stage||record.status||record.decision,
     record.next_step||"Atualização manual",JSON.stringify(record),now,
     entity,op,...(revision?[revision]:[]),
@@ -469,7 +471,7 @@ export async function handleNative(request,env,url,route,{canRead=false,canWrite
   if(!env.ZOHO_DB||!canRead)return fail("forbidden",403);
   const kind=route.slice("native/".length);
   if(!operation(kind))return fail("not_found",404);
-  if(bridgeCreate&&(!["contacts","booking","agenda","opportunities","press_plans"].includes(kind)||request.method!=="POST"))return fail("bridge_operation_forbidden",403);
+  if(bridgeCreate&&(!["contacts","booking","agenda","opportunities","press_plans","work_items"].includes(kind)||request.method!=="POST"))return fail("bridge_operation_forbidden",403);
   if(mailReview&&(kind!=="booking"||!["POST","PATCH"].includes(request.method)||
       !actor||!/^\d{1,35}$/.test(mailReview.message_id||"")||
       !Number.isInteger(mailReview.revision)||mailReview.revision<0))
@@ -477,6 +479,15 @@ export async function handleNative(request,env,url,route,{canRead=false,canWrite
   if(request.method==="GET"){
     try{
       const rows=await listAll(env.ZOHO_DB,kind);
+      if(kind==="work_items"&&rows.some(x=>x.source_ref.startsWith("mail:"))){
+        const messages=await env.ZOHO_DB.prepare("SELECT message_id,revision,status FROM control_review_tasks WHERE mailbox=? AND folder_kind='incoming'").bind("booking@caravelaamarela.com").all();
+        const index=new Map((messages.results||[]).map(x=>[x.message_id,x]));
+        for(const row of rows)if(row.source_ref.startsWith("mail:")){
+          const source=index.get(row.source_ref.slice(5));
+          row.source_current_version=source?String(source.revision):null;
+          row.source_current_status=source?.status||"missing";
+        }
+      }
       return out({ok:true,records:rows,total:rows.length,source:"append_only_decision_events",
         historical_snapshots_untouched:true});
     }catch{return fail("native_unavailable",503);}
@@ -556,9 +567,9 @@ export async function handleNative(request,env,url,route,{canRead=false,canWrite
   }
   const record=validateNative(kind,input);
   if(!record)return fail("invalid_record",422);
-  const id=request.method==="POST"?
+  const id=kind==="work_items"&&record.source_ref?await workItemId(record.source_ref):request.method==="POST"?
     (kind==="contacts"&&LEGACY_ID.test(input.id)?input.id:
-      (mailReview||bridgeCreate||kind==="booking_reviews"||kind==="agenda")&&UUID.test(input.id||"")?input.id:crypto.randomUUID()):input.id;
+      (mailReview||bridgeCreate||kind==="booking_reviews"||kind==="agenda"||kind==="work_items")&&UUID.test(input.id||"")?input.id:crypto.randomUUID()):input.id;
   if(!validId(id))return fail("invalid_id",422);
   // Do not allow hand-crafted historical references for newly created records.
   if(request.method==="POST"&&kind==="contacts"&&record.origin_id&&record.origin_id!==id)
@@ -591,10 +602,27 @@ export async function handleNative(request,env,url,route,{canRead=false,canWrite
     }
     const before=await listAll(env.ZOHO_DB,kind);
     const found=before.find(x=>x.id===id);
+    if(kind==="work_items"){
+      if(request.method==="PATCH"&&(!found||input.id!==id||found.source_ref!==record.source_ref))return fail("work_source_immutable",409);
+      if(bridgeCreate&&(record.status==="done"||!/^gmail:/.test(record.source_ref)))return fail("bridge_work_requires_review",422);
+      if(record.source_ref&&!record.source_ref.startsWith("gmail:")){
+        const [type,sourceId]=record.source_ref.split(":");
+        if(type==="mail"){
+          const m=await env.ZOHO_DB.prepare("SELECT revision FROM control_review_tasks WHERE mailbox=? AND folder_kind='incoming' AND message_id=?").bind("booking@caravelaamarela.com",sourceId).first();
+          if(!m||String(m.revision)!==record.source_version)return fail("work_source_changed",409);
+        }else if(type==="partnerships"){
+          const p=await env.ZOHO_DB.prepare("SELECT id FROM control_decision_events WHERE operation='partnership_record_v1' AND entity_id=? ORDER BY created_ms DESC,id DESC LIMIT 1").bind("partnership:"+sourceId).first();
+          if(!p||p.id!==record.source_version)return fail("work_source_changed",409);
+        }else{
+          const source=(await listAll(env.ZOHO_DB,type)).find(x=>x.id===sourceId);
+          if(!source||source.revision!==record.source_version)return fail("work_source_changed",409);
+        }
+      }
+    }
     if(kind==="booking_reviews"&&found&&found.source_key!==record.source_key)
       return fail("review_source_immutable",409);
     if(request.method==="POST"&&found){
-      if(kind==="agenda"&&JSON.stringify(validateNative("agenda",found))===JSON.stringify(record))return out({ok:true,record:found,already_applied:true,append_only:true});
+      if(["agenda","work_items"].includes(kind)&&JSON.stringify(validateNative(kind,found))===JSON.stringify(record))return out({ok:true,record:found,already_applied:true,append_only:true});
       return fail("record_exists",409);
     }
     if(kind==="contacts"){

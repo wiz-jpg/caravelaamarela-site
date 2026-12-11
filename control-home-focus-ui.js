@@ -110,6 +110,7 @@
   fill("press",items,"Sem ações de imprensa registadas para já.");
  }
  async function load(){
+  const drawer=view.querySelector(".cc-work-details");if(drawer&&!drawer.open)return;
   const t=window.CaravelaNativeTransport;if(!t)return;
   statusLine.textContent="A consultar prioridades…";
   emptyToday.hidden=true;
@@ -179,5 +180,6 @@
  for(const ev of ["caravela-control-token-ready","caravela-control-authenticated","caravela-control-booking-updated","caravela-control-contacts-updated","caravela-control-agenda-updated","caravela-control-bridge-updated"])
   window.addEventListener(ev,()=>{if(!view.hidden)void load()});
  window.addEventListener("caravela-control-view-opened",e=>{if(e.detail?.view==="dashboard")void load()});
+ window.addEventListener("caravela-legacy-home-open",()=>void load());
  window.addEventListener("caravela-control-signed-out",()=>{for(const id of Object.keys(slots))fill(id,[],"Inicia sessão");emptyToday.hidden=true;statusLine.textContent="Sessão terminada"});
 })();

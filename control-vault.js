@@ -150,7 +150,7 @@ export async function handleControl(request,env,url,zohoReader) {
   const mailDraftRoute=route==="mail/drafts";
   const nativeArchiveRoute=route==="native/archive";
   const nativeExportRoute=route==="native/export";
-  const nativeRoute=route==="native/contacts"||route==="native/booking"||route==="native/finance"||route==="native/opportunities"||route==="native/press_plans"||route==="native/booking_reviews"||route==="native/agenda";
+  const nativeRoute=route==="native/contacts"||route==="native/booking"||route==="native/finance"||route==="native/opportunities"||route==="native/press_plans"||route==="native/booking_reviews"||route==="native/agenda"||route==="native/work_items";
   const limitedReads=new Set(["ops/overview"]);
   const syncRoutes=new Set(["zoho/sync","sheets/sync"]);
   const partnershipRoute=route==="partnerships"&&

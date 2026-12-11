@@ -122,3 +122,10 @@
  #control-app .cc-booking-board-controls{display:flex;align-items:flex-end}
  #control-app .cc-booking-board-controls button{width:auto}
 }
+
+#control-app .cc-phase-rows .cc-board-item .cc-record-state{color:var(--cc-yellow)}
+#control-app .cc-phase-rows .cc-board-candidate{border-style:solid}
+#control-app .cc-practical-page{min-width:0}
+#control-app .cc-practical-page .cc-native{margin-top:0}
+#control-app .cc-agenda-list>.cc-neutral{justify-self:start}
+#control-app .cc-nav-more>button .cc-nav-text{overflow-wrap:anywhere}

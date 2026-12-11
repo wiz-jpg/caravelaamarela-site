@@ -473,6 +473,10 @@
  }
  years.onchange=render;artist.onchange=render;typeFilter.onchange=render;query.oninput=render;refresh.onclick=()=>void load();
  create.onclick=()=>emit("caravela-board-create-booking",{booking_year:years.value});
+ window.addEventListener("caravela-booking-phase",e=>{
+  if(!modeButtons.has(e.detail?.phase))return;
+  mode=e.detail.phase;query.value="";typeFilter.value="all";render();
+ });
  window.addEventListener("caravela-control-view-opened",e=>{if(e.detail?.view==="booking")void load()});
  window.addEventListener("caravela-control-token-ready",()=>void load());
  window.addEventListener("caravela-control-authenticated",()=>void load());

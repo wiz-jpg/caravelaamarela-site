@@ -85,7 +85,7 @@ test("one-window Zoho workflow uses a single human-approved operation",()=>{
 test("year-based booking and opportunities dashboard assets are loaded",()=>{
  const html=get("crm-control.html"),app=get("control-app.js");
  assert.match(html,/control-booking-board\.js\?v=20261017closed3/);
- assert.match(html,/control-booking-board-ui\.js\?v=20261211practical1/);
+ assert.match(html,/control-booking-board-ui\.js\?v=20261211practical2/);
  assert.match(html,/control-opportunities-ui\.js\?v=20261211practical1/);
  assert.match(app,/data-view="opportunities"/);
  assert.match(app,/\["opportunities", "Oportunidades"/);
@@ -160,7 +160,7 @@ test("Booking reports the public agenda years and one-click access to actual Fec
  assert.match(ui,/Concertos já realizados/);
  assert.match(ui,/Não foi possível ler a agenda pública/);
  assert.match(ui,/Outros registos/);
- assert.match(html,/control-booking-board-ui\.js\?v=20261211practical1/);
+ assert.match(html,/control-booking-board-ui\.js\?v=20261211practical2/);
 });
 
 
@@ -269,7 +269,7 @@ test("home press summaries link to Culture and district sections instead of copy
  assert.match(home,/caravela-press-focus-region/);
  assert.match(ui,/function pressTargets\(event\)/);
  assert.match(ui,/caravela-press-focus-region/);
- assert.match(get("crm-control.html"),/control-home-focus-ui\.js\?v=20261211practical1/);
+ assert.match(get("crm-control.html"),/control-home-focus-ui\.js\?v=20261211practical2/);
 });
 
 
@@ -303,7 +303,7 @@ test("empty drafts and static opportunity source catalogs are collapsed by defau
   "control-booking-board-ui.js","control-home-focus-ui.js",
   "control-auto-review-ui.js","control-mail-drafts-ui.js",
   "control-opportunities-ui.js","control-vault-ui.js"
- ])assert.match(html,new RegExp(asset.replaceAll(".","\\.")+"\\?v="+(["control-home-focus-ui.js","control-booking-board-ui.js","control-opportunities-ui.js"].includes(asset)?"20261211practical1":asset==="control-vault-ui.js"?"20261210stable3":"20261017workflow3")));
+ ])assert.match(html,new RegExp(asset.replaceAll(".","\\.")+"\\?v="+(["control-home-focus-ui.js","control-booking-board-ui.js"].includes(asset)?"20261211practical2":asset==="control-opportunities-ui.js"?"20261211practical1":asset==="control-vault-ui.js"?"20261210stable3":"20261017workflow3")));
 });
 test("live festival radar displays provider readiness and supports PT, ES, FR",()=>{
  const ui=get("control-booking-board-ui.js"),transport=get("control-vault-ui.js"),
@@ -356,8 +356,8 @@ test("workspace navigation always resets the previous view scroll",()=>{
 
 test("v4 loads isolated stylesheet and agenda assets; agenda route is restricted to managers",()=>{
  const html=get("crm-control.html"),app=get("control-app.js"),agenda=get("control-agenda-ui.js");
- assert.match(html,/control-v4\.css\?v=20261211practical1/);
- assert.match(html,/control-agenda-ui\.js\?v=20261210v4b/);
+ assert.match(html,/control-v4\.css\?v=20261211practical2/);
+ assert.match(html,/control-agenda-ui\.js\?v=20261211practical2/);
  assert.match(app,/data-view="agenda" data-min-role="manager"/);
  assert.match(agenda,/t\.request\("booking","GET"\)/);
  assert.doesNotMatch(agenda,/request\("booking","(?:POST|PATCH|DELETE)"\)/);
@@ -377,4 +377,13 @@ test("practical workspace separates phases and hides empty daily sections",()=>{
  assert.match(practical,/Arquivo, cópias de segurança e ferramentas técnicas/);
  assert.match(html,/control-practical-ui\.js\?v=20261211practical1/);
  for(const file of ["control-practical-ui.js","control-home-focus-ui.js","control-booking-board-ui.js","control-press-ui.js"])assert.doesNotThrow(()=>new Function(get(file)));
+});
+
+test("agenda defaults to upcoming commitments across the year boundary and booking links open the right phase",()=>{
+ const agenda=get("control-agenda-ui.js"),home=get("control-home-focus-ui.js"),board=get("control-booking-board-ui.js");
+ assert.match(agenda,/\["upcoming","Próximos compromissos"\]/);
+ assert.match(agenda,/x.end>=stamp/);
+ assert.match(home,/caravela-booking-phase/);
+ assert.match(board,/mode=e.detail.phase/);
+ assert.doesNotThrow(()=>new Function(agenda));
 });

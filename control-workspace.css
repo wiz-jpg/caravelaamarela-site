@@ -107,3 +107,12 @@
 #control-app .cc-overview-area p{margin:3px 0}
 #control-app .cc-work-top{margin:0 0 8px}
 @media(max-width:699px){#control-app .cc-overview-area{min-height:53px;padding:8px 11px}#control-app .cc-overview-area p{font-size:13px}#control-app .cc-overview-area[data-tone=yellow] small,#control-app .cc-overview-area[data-tone=neutral] small{display:block}}
+
+/* Action-first overview, no destructive changes. */
+#control-app .cc-workspace-today{max-width:1280px;width:100%;margin:0 auto 20px}
+#control-app .cc-work-sync-status{font-size:12px;color:#bcc8d8;margin:0 0 12px;padding:8px 10px;border:1px solid #46566b;border-radius:8px;overflow-wrap:anywhere}
+#control-app .cc-work-sync-status[data-state=ok]{border-color:#47765f;color:#b9e2c7}
+#control-app .cc-work-sync-status[data-state=attention]{border-color:#917540;color:#f0d093}
+#control-app .cc-overview-section-title{grid-column:1/-1;margin:0 0 4px;font-size:17px}
+#control-app .cc-overview-follow{margin-top:18px}
+@media(min-width:1000px){#control-app .cc-overview-areas{grid-template-columns:repeat(4,minmax(0,1fr))}}

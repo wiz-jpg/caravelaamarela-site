@@ -171,6 +171,13 @@ export function prepare(row,state){
  if(k==="booking"&&all.some(x=>bookingOverlap(x,r)))return result("review","possible_booking_overlap");
  return result("apply","new_record",r);
 }
+/* Reserve one slot for contextual work, preserving FIFO for all other requests. */
+export function selectBridgeBatch(pending,limit=4){
+ const n=Math.max(0,Math.trunc(limit));if(n<2||pending.length<=n)return pending.slice(0,n);
+ const first=pending.slice(0,n);if(first.some(r=>r.k==="work_items"))return first;
+ const contextual=pending.slice(n).find(r=>r.k==="work_items");
+ return contextual?[...first.slice(0,n-1),contextual]:first;
+}
 export async function processBridge(env,values,{limit=4}={}){
  const db=env.ZOHO_DB,checked=inspectQueue(values),rows=checked.rows;
  const receipts=await db.prepare("SELECT key,value FROM control_state WHERE key LIKE 'bridge:receipt:%'").all();
@@ -187,17 +194,18 @@ export async function processBridge(env,values,{limit=4}={}){
    if(old.outcome==="review"&&(old.version||1)<BRIDGE_VERSION&&RECHECK.has(old.reason))pending.push(row);
   }else pending.push(row);
  }
+ const batch=selectBridgeBatch(pending,limit);
  const state={};
  let created=0,patched=0,review=0,preserved=0;
  const outcomes=[];
  if(pending.length){
-  const kinds=new Set(pending.slice(0,limit).map(x=>x.k));
+  const kinds=new Set(batch.map(x=>x.k));
   if(kinds.has("contacts")||kinds.has("booking")){
    kinds.add("contacts");const archive=await (await nativeArchive(env)).json();
    if(!archive.ok)throw Error("bridge_archive_unavailable");state.archive=archive.contacts||[];
   }
   for(const k of kinds){const d=await native(env,k);if(!d.ok)throw Error("bridge_native_unavailable");state[k]=d.records||[]}
-  for(const row of pending.slice(0,limit)){
+  for(const row of batch){
    const p=prepare(row,state);
    let outcome=p.state,reason=p.reason;
    if(p.state==="apply"){
@@ -222,7 +230,8 @@ export async function processBridge(env,values,{limit=4}={}){
    if(outcome==="created")created++;else if(outcome==="patched")patched++;else if(outcome==="review")review++;else preserved++;
   }
  }
- const outstanding=new Set(pending.slice(outcomes.length).map(x=>x.id));
+ const processed=new Set(batch.slice(0,outcomes.length).map(x=>x.id));
+ const outstanding=new Set(pending.filter(x=>!processed.has(x.id)).map(x=>x.id));
  const conflicted=new Set(conflicts.map(x=>x.id));
  const activeReceipts=rows.filter(x=>!outstanding.has(x.id)&&!conflicted.has(x.id)).map(x=>done.get(x.id)).filter(Boolean);
  const summary={rows:rows.length+checked.issues.length,pending:Math.max(0,pending.length-outcomes.length),created:activeReceipts.filter(x=>x.outcome==="created").length,patched:activeReceipts.filter(x=>x.outcome==="patched").length,preserved:activeReceipts.filter(x=>x.outcome==="preserved").length,review:activeReceipts.filter(x=>x.outcome==="review").length+checked.issues.length,conflicts:conflicts.length,

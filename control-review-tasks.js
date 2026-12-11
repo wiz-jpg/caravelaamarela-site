@@ -99,10 +99,18 @@ const QUEUE_CTE = `WITH sent AS (
  GROUP BY thread_id,recipient
 ), recipients AS (
  SELECT recipient,MAX(sent_ms) AS last_sent_ms FROM sent GROUP BY recipient
+), work_latest AS (
+ SELECT entity_id,evidence_json,ROW_NUMBER() OVER(PARTITION BY entity_id ORDER BY created_ms DESC,rowid DESC) AS position
+ FROM control_decision_events WHERE operation='crm_work_item_v1'
+), work AS (
+ SELECT json_extract(evidence_json,'$.source_ref') AS source_ref,
+ json_extract(evidence_json,'$.source_version') AS source_version,
+ json_extract(evidence_json,'$.status') AS work_status
+ FROM work_latest WHERE position=1 AND json_valid(evidence_json)
 ), candidates AS (
  SELECT t.message_id,t.status,t.revision,t.created_ms,s.external_email,s.thread_id,
  s.message_ms,s.topic,s.signal,s.confidence,s.reason_code,
- o.last_sent_ms AS same_thread_sent_ms,p.last_sent_ms AS recipient_sent_ms,
+ o.last_sent_ms AS same_thread_sent_ms,p.last_sent_ms AS recipient_sent_ms,w.work_status,
  CASE WHEN s.thread_id IS NOT NULL AND trim(s.thread_id)<>'' AND s.thread_id<>'0'
  THEN MAX(s.message_ms) OVER (PARTITION BY s.thread_id,lower(trim(s.external_email)),s.topic)
  ELSE NULL END AS latest_thread_signal_ms
@@ -110,9 +118,11 @@ const QUEUE_CTE = `WITH sent AS (
  ON s.mailbox=t.mailbox AND s.folder_kind=t.folder_kind AND s.message_id=t.message_id
  LEFT JOIN outgoing o ON o.thread_id=s.thread_id AND o.recipient=lower(trim(s.external_email))
  LEFT JOIN recipients p ON p.recipient=lower(trim(s.external_email))
+ LEFT JOIN work w ON w.source_ref='mail:'||t.message_id AND w.source_version=CAST(t.revision AS TEXT)
  WHERE t.mailbox=? AND t.folder_kind='incoming'
 ), reasoned AS (
  SELECT *, CASE
+ WHEN work_status IN ('action','waiting','decision','done') THEN 'linked_work'
  WHEN ${actionableSystemSQL("external_email")} THEN 'technical_action'
  WHEN ${automaticSenderSQL("external_email")} THEN 'automatic_sender'
  WHEN message_ms IS NULL THEN 'date_unknown'
@@ -125,6 +135,7 @@ const QUEUE_CTE = `WITH sent AS (
  ELSE 'recent_unanswered' END AS triage_reason FROM candidates
 ), queue AS (
  SELECT *, CASE triage_reason
+ WHEN 'linked_work' THEN 'assigned'
  WHEN 'automatic_sender' THEN 'system'
  WHEN 'newer_thread_signal' THEN 'historical'
  WHEN 'later_same_thread' THEN 'responded'
@@ -158,7 +169,7 @@ export async function handleMailReviewTasks(request,env,url,{actor=""}={}){
         ).bind(MAILBOX,MAILBOX,cutoff,cutoff,...filterArgs,pageSize,page*pageSize).all()
       ]);
       const rows=items.results||[],matches=scope==="system"?new Map():await linkedContacts(env,rows,url);
-      const summary={pending:0,attention:0,responded:0,historical:0,system:0,reviewed:0,dismissed:0};
+      const summary={pending:0,attention:0,assigned:0,responded:0,historical:0,system:0,reviewed:0,dismissed:0};
       for(const row of counts.results||[]){
         const key=row.status==="pending"?(row.queue_state==="active"?"pending":row.queue_state):row.status;
         if(Object.hasOwn(summary,key))summary[key]+=Number(row.n)||0;
@@ -171,7 +182,7 @@ export async function handleMailReviewTasks(request,env,url,{actor=""}={}){
         "WHERE h.mailbox=? AND h.folder_kind='incoming'").bind(MAILBOX).first();
       return json({ok:true,source:"zoho_signals",kind:"human_review_queue",scope,page,page_size:pageSize,coverage,
         active_days:ACTIVE_DAYS,filtered_total:Number(rows[0]?.filtered_total||0),
-        counts:{...summary,pending_total:summary.pending+summary.attention+summary.responded+summary.historical+summary.system},
+        counts:{...summary,pending_total:summary.pending+summary.attention+summary.assigned+summary.responded+summary.historical+summary.system},
         tasks:rows.map(({message_id,status,revision,created_ms,external_email,thread_id,message_ms,topic,signal,confidence,reason_code,queue_state,triage_reason})=>{
           const addr=normalizeEmail(external_email),linked=matches.get(addr)||{matches:[],association:"unknown"};
           return {message_id,status,revision,created_ms,external_email:addr,thread_id,

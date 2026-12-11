@@ -479,6 +479,15 @@ export async function handleNative(request,env,url,route,{canRead=false,canWrite
   if(request.method==="GET"){
     try{
       const rows=await listAll(env.ZOHO_DB,kind);
+      if(kind==="work_items"&&rows.some(x=>x.source_ref.startsWith("mail:"))){
+        const messages=await env.ZOHO_DB.prepare("SELECT message_id,revision,status FROM control_review_tasks WHERE mailbox=? AND folder_kind='incoming'").bind("booking@caravelaamarela.com").all();
+        const index=new Map((messages.results||[]).map(x=>[x.message_id,x]));
+        for(const row of rows)if(row.source_ref.startsWith("mail:")){
+          const source=index.get(row.source_ref.slice(5));
+          row.source_current_version=source?String(source.revision):null;
+          row.source_current_status=source?.status||"missing";
+        }
+      }
       return out({ok:true,records:rows,total:rows.length,source:"append_only_decision_events",
         historical_snapshots_untouched:true});
     }catch{return fail("native_unavailable",503);}
@@ -601,7 +610,10 @@ export async function handleNative(request,env,url,route,{canRead=false,canWrite
         if(type==="mail"){
           const m=await env.ZOHO_DB.prepare("SELECT revision FROM control_review_tasks WHERE mailbox=? AND folder_kind='incoming' AND message_id=?").bind("booking@caravelaamarela.com",sourceId).first();
           if(!m||String(m.revision)!==record.source_version)return fail("work_source_changed",409);
-        }else if(type!=="partnerships"){
+        }else if(type==="partnerships"){
+          const p=await env.ZOHO_DB.prepare("SELECT id FROM control_decision_events WHERE operation='partnership_record_v1' AND entity_id=? ORDER BY created_ms DESC,id DESC LIMIT 1").bind("partnership:"+sourceId).first();
+          if(!p||p.id!==record.source_version)return fail("work_source_changed",409);
+        }else{
           const source=(await listAll(env.ZOHO_DB,type)).find(x=>x.id===sourceId);
           if(!source||source.revision!==record.source_version)return fail("work_source_changed",409);
         }

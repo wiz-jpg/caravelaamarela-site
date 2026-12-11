@@ -186,11 +186,11 @@ export async function processBridge(env,values,{limit=4}={}){
      outcome="review";reason=clean(d.error||"native_rejected").slice(0,80);
     }else{
      outcome=row.op==="create"?"created":"patched";
-     const list=state[row.k]||[];state[row.k]=[d.record,...list.filter(x=>x.id!==d.record.id)];
+     const list=state[row.k]||[];state[row.k]=[d.record,...list.filter(x=>x.id!==d.record.id)];p.record=d.record;
     }
    }
    const old=done.get(row.id);
-   const receipt={digest:row.digest,outcome,reason,title:p.title,kind:row.k,record_id:row.record.id,at:Date.now(),version:BRIDGE_VERSION,
+   const receipt={digest:row.digest,outcome,reason,title:p.title,kind:row.k,record_id:p.record?.id||row.record.id,at:Date.now(),version:BRIDGE_VERSION,
     ...(old?{previous:{outcome:old.outcome,reason:old.reason,at:old.at,version:old.version||1}}:{})};
    const key="bridge:receipt:"+row.id;
    if(old){

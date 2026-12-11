@@ -62,13 +62,13 @@
  const search=make("input");search.type="search";search.placeholder="Pesquisar…";search.autocomplete="off";
  searchLabel.append(search);
  const scopeLabel=make("label","Fila"),scopeSelect=make("select");
- for(const [key,label] of [["active","A responder"],["attention","A esclarecer"],["responded","Com envio posterior"],["historical","Histórico / anteriores"],["system","Notificações automáticas"]]){
+ for(const [key,label] of [["active","A responder"],["attention","A esclarecer"],["assigned","Com tarefa atribuída"],["responded","Com envio posterior"],["historical","Histórico / anteriores"],["system","Notificações automáticas"]]){
   const option=make("option",label);option.value=key;scopeSelect.append(option);
  }
  scopeLabel.append(scopeSelect);filters.append(scopeLabel,filterLabel,searchLabel);
  searchLabel.firstChild.textContent="Pesquisar endereço de email na fila";
- const queueLabels={active:"A responder",attention:"A esclarecer",responded:"Com envio posterior",historical:"Histórico / anteriores",system:"Notificações automáticas"};
- const queueReasons={technical_action:"Formulário ou falha de entrega: pode exigir ação.",decision_unverified:"Decisão comercial ainda sem validação.",context_uncertain:"O conteúdo não permite determinar o próximo passo.",later_same_thread:"Envio posterior na mesma conversa; resolução por confirmar.",later_recipient:"Envio posterior para o mesmo endereço; pode tratar-se de outro assunto.",newer_thread_signal:"Existe um sinal mais recente nesta conversa.",older_than_window:"Mensagem com mais de 30 dias.",date_unknown:"Data original por confirmar.",automatic_sender:"Remetente técnico ou notificação interna."};
+ const queueLabels={active:"A responder",attention:"A esclarecer",assigned:"Com tarefa atribuída",responded:"Com envio posterior",historical:"Histórico / anteriores",system:"Notificações automáticas"};
+ const queueReasons={linked_work:"Existe uma tarefa partilhada para este email.",technical_action:"Formulário ou falha de entrega: pode exigir ação.",decision_unverified:"Decisão comercial ainda sem validação.",context_uncertain:"O conteúdo não permite determinar o próximo passo.",later_same_thread:"Envio posterior na mesma conversa; resolução por confirmar.",later_recipient:"Envio posterior para o mesmo endereço; pode tratar-se de outro assunto.",newer_thread_signal:"Existe um sinal mais recente nesta conversa.",older_than_window:"Mensagem com mais de 30 dias.",date_unknown:"Data original por confirmar.",automatic_sender:"Remetente técnico ou notificação interna."};
  const totalFor=data=>data.counts?.[data.scope==="active"?"pending":data.scope]||0;
  const pager=make("div",undefined,"cc-review-pagination");
  const previous=btn("Anterior",()=>{if(page>0){page--;void load()}});

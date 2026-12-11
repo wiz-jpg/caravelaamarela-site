@@ -1,6 +1,6 @@
 /* Conservative mail triage; preserves all underlying mail and decisions. */
 export const ACTIVE_DAYS=30;
-export const SCOPES=["active","attention","responded","historical","system"];
+export const SCOPES=["active","attention","assigned","responded","historical","system"];
 const aliases=["notifications@forms.caravelaamarela.com","booking@caravelaamarela.com","acaravelaamarela@gmail.com"];
 const systemNames=["mailerdaemon","postmaster","noreply","donotreply","bounce","bounces","deliverystatus"];
 export function automaticSender(address){

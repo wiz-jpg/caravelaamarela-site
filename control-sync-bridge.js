@@ -71,7 +71,7 @@ export function prepare(row,state){
  const k=row.k,r={...row.record},all=state[k]||[];
  const label=title(k,r);
  const result=(state,reason,record=null)=>({state,reason,title:label,record});
- const found=k==="work_items"&&r.source_ref?all.find(x=>x.source_ref===r.source_ref):all.find(x=>x.id===r.id);
+ const found=k==="work_items"&&row.op==="patch"&&r.source_ref?all.find(x=>x.source_ref===r.source_ref):all.find(x=>x.id===r.id);
  if(row.op==="patch"&&k==="work_items"){
   // Exact Gmail source identity, a newer evidence reference and compare-and-
   // swap of every modified field. Never overwrite the team's owner or notes.

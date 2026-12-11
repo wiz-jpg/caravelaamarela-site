@@ -43,7 +43,7 @@ test("Preview loads cache-busted current assets and never modifies main",()=>{
  assert.match(html,/control-native-ui\.js\?v=20261211practical1/);
  assert.match(html,/control-review-tasks-ui\.js\?v=20261211work2/);
  assert.match(html,/control-native\.css\?v=20261016focus1/);
- assert.match(html,/control-mail-drafts-ui\.js\?v=20261017workflow3/);
+ assert.doesNotMatch(html,/control-mail-drafts-ui\.js\?/);
  assert.match(html,/noindex,nofollow/);
 });
 
@@ -199,7 +199,7 @@ test("removing a native Other contact requires confirmation, verified server tom
  const html=get("crm-control.html"),ui=get("control-press-ui.js"),
   native=get("control-native-ui.js"),app=get("control-app.js");
  assert.match(html,/control-press-ui\.js\?v=20261211practical1/);
- assert.match(html,/control-app\.js\?v=20261211work1/);
+ assert.match(html,/control-app\.js\?v=20261211overview1/);
  assert.match(ui,/async function removeNativeContact\(c\)/);
  assert.match(ui,/!c\?\.revision\|\|c\.origin_id\|\|c\.historical/);
  assert.match(ui,/window\.confirm\(/);
@@ -301,7 +301,7 @@ test("empty drafts and static opportunity source catalogs are collapsed by defau
  const html=get("crm-control.html");
  for(const asset of [
   "control-booking-board-ui.js","control-home-focus-ui.js",
-  "control-auto-review-ui.js","control-mail-drafts-ui.js",
+  "control-auto-review-ui.js",
   "control-opportunities-ui.js","control-vault-ui.js"
  ])assert.match(html,new RegExp(asset.replaceAll(".","\\.")+"\\?v="+(asset==="control-home-focus-ui.js"?"20261211work2":asset==="control-booking-board-ui.js"?"20261211practical2":asset==="control-opportunities-ui.js"?"20261211practical1":asset==="control-vault-ui.js"?"20261211work1":"20261017workflow3")));
 });

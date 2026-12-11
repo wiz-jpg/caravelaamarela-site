@@ -52,7 +52,7 @@
   top.innerHTML =
     '<div><small>Caravela Amarela</small><h1 id="cc-page-title">Início</h1></div>' +
     '<div class="cc-top-meta"><span id="cc-today-label"></span></div>';
-  $("cc-today-label").textContent=new Intl.DateTimeFormat("pt-PT",{dateStyle:"long",timeZone:"Europe/Lisbon"}).format(new Date());
+  top.querySelector("#cc-today-label").textContent=new Intl.DateTimeFormat("pt-PT",{dateStyle:"long",timeZone:"Europe/Lisbon"}).format(new Date());
   main.prepend(top);
   const views = document.createElement("div");
   views.id = "cc-views";

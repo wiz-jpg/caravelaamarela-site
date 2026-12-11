@@ -52,6 +52,7 @@
     pastOpen=bookings.filter(x=>["research","draft","contact_reported","sent_verified","reply_reported","negotiating"].includes(x.stage)&&past(x)),
     confirmed=bookings.filter(x=>x.stage==="confirmed"&&x.event_date&&x.event_date>=today),
     preparing=bookings.filter(x=>["research","draft"].includes(x.stage)&&!past(x));
+  const reportedConfirmations=bookings.filter(x=>x.stage==="reply_reported"&&x.event_date&&x.event_date>=today&&String(x.notes||"").startsWith("Estado indicado pela fonte: confirmed."));
   const planned=get("agenda").filter(x=>x.status==="planned"&&x.kind!=="unavailable"&&x.end_date>=today);
   const horizon=new Date(today+"T12:00:00Z");horizon.setUTCDate(horizon.getUTCDate()+30);
   const soon=planned.filter(x=>x.start_date<=horizon.toISOString().slice(0,10));
@@ -63,7 +64,7 @@
   const counts=mail.counts||{};
   const row=(key,title,summary,detail,tone,dependencies=[key])=>({key,title,summary:dependencies.some(k=>missing.has(k))?"Por consultar":summary,detail:dependencies.some(k=>missing.has(k))?"Informação não confirmada nesta sessão":detail,tone});
   const areas=[
-   row("booking","Booking",active.length+" em curso · "+confirmed.length+" confirmados",preparing.length+" em preparação"+(pastOpen.length?" · "+pastOpen.length+" datas passadas por rever":""),"yellow"),
+   row("booking","Booking",active.length+" em curso · "+confirmed.length+" confirmados",preparing.length+" em preparação"+(reportedConfirmations.length?" · "+reportedConfirmations.length+" confirmações por validar":"")+(pastOpen.length?" · "+pastOpen.length+" datas passadas por rever":""),"yellow"),
    row("agenda","Agenda",soon.length+" compromissos nos próximos 30 dias",planned.length+" compromissos futuros registados","blue"),
    row("press_plans","Imprensa",campaigns.length+" campanhas ativas","Lançamentos, concertos e comunicação","violet"),
    row("opportunities","Oportunidades",opportunities.length+" candidaturas / apoios a acompanhar","Inclui oportunidades por confirmar","violet"),
@@ -82,8 +83,9 @@
    if(x.kind==="opportunities"&&x.record?.status==="research"&&!x.overlay&&!x.due_date&&!x.record?.next_step)return false;
    return true;
   });
-  const upcoming=confirmed.map(x=>({date:x.event_date,title:x.contact_name||x.subject||"Concerto",artist:x.artist||"",record:x,kind:"booking"}))
-    .concat(planned.filter(x=>x.kind!=="deadline").map(x=>({date:x.start_date,title:x.title,artist:x.artist||"",record:x,kind:"agenda"})))
+  const upcoming=confirmed.map(x=>({date:x.event_date,title:x.contact_name||x.subject||"Concerto",artist:x.artist||"",record:x,kind:"booking",label:"Confirmado"}))
+    .concat(reportedConfirmations.map(x=>({date:x.event_date,title:x.contact_name||x.subject||"Concerto",artist:x.artist||"",record:x,kind:"booking",label:"Confirmação por validar"})))
+    .concat(planned.map(x=>({date:x.start_date<today?today:x.start_date,title:x.title,artist:x.artist||"",record:x,kind:"agenda",label:x.kind==="deadline"?"Prazo":x.start_date<today?"Em curso":"Planeado"})))
     .filter(x=>x.date>=today&&x.title).sort((a,b)=>a.date.localeCompare(b.date));
   const focus=relevant.filter(x=>x.bucket==="action"||x.bucket==="decision").sort((a,b)=>Number(b.overdue)-Number(a.overdue)||Number(b.priority==="high")-Number(a.priority==="high")||(a.due_date||"9999").localeCompare(b.due_date||"9999")||String(a.title).localeCompare(String(b.title),"pt-PT"));
   return {areas,focus,waiting:relevant.filter(x=>x.bucket==="waiting"),planned:relevant.filter(x=>x.bucket==="upcoming"),upcoming,all:items};

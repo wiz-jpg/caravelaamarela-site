@@ -22,7 +22,8 @@ for(const child of [...root.children])if(child!==workspace&&!child.matches(".cc-
 root.append(details);
 const modal=mk("dialog",undefined,"cc-work-dialog");app.append(modal);
 let data={},mail={},unavailable=[],loading=false,dirty=false,epoch=0,editorBusy=false,loaded=false;
-let expanded=false,showHistory=false,filter="focus";
+let expanded=false,showHistory=false,filter="focus",artistFilter="all",query="";
+function matchesArtist(row){const s=String(row.artist||"").toLowerCase();if(artistFilter==="all")return true;if(artistFilter==="agency")return !s||s==="caravela amarela";if(artistFilter==="other")return !!s&&!/wildchains|devil of a woman|ambos|caravela amarela/.test(s);return s==="ambos"||s.includes(artistFilter)}
 let syncEpoch=0;
 function fmtTime(ms){return new Date(ms).toLocaleString("pt-PT",{dateStyle:"short",timeStyle:"short",timeZone:"Europe/Lisbon"})}
 async function refreshHealth(){
@@ -55,16 +56,24 @@ function render(){
   b.append(info,mk("span","›","cc-overview-arrow"));counts.append(b);
  }
  const heading=mk("div",undefined,"cc-overview-heading");heading.append(mk("h3","Próximos compromissos"),button("Agenda",()=>window.CaravelaControlApp?.openView("agenda")));calendar.append(heading);
- for(const item of overview.upcoming.slice(0,3)){
+ const events=overview.upcoming.filter(matchesArtist);
+ for(const item of events.slice(0,5)){
   const b=button("",()=>openSource(item),"cc-overview-event");
-  b.append(mk("time",item.date.split("-").reverse().join("/")),mk("div",item.title+(item.artist?" · "+item.artist:"")),mk("span","›"));calendar.append(b);
+  b.append(mk("time",item.date.split("-").reverse().join("/")),mk("div",item.title+(item.artist?" · "+item.artist:"")+(item.label?" · "+item.label:"")),mk("span","›"));calendar.append(b);
  }
- if(!overview.upcoming.length)calendar.append(mk("p","Sem compromissos futuros registados.","cc-work-empty"));
+ if(!events.length)calendar.append(mk("p","Sem compromissos futuros registados.","cc-work-empty"));
  const focusHead=mk("div",undefined,"cc-overview-heading");focusHead.append(mk("h3","A fazer e decidir"),mk("small",overview.focus.length+" ações registadas"));list.append(focusHead);
  const filters=mk("div",undefined,"cc-work-filters");
  for(const [key,label,n] of [["focus","A fazer",overview.focus.length],["waiting","A aguardar",overview.waiting.length],["planned","Planeado",overview.planned.length],["all","Tudo",overview.all.filter(x=>x.bucket!=="done").length]]){const b=button(label+" · "+n,()=>{filter=key;expanded=false;showHistory=false;render()});b.setAttribute("aria-pressed",String(filter===key));filters.append(b)}
- list.append(filters);
- const selected=filter==="waiting"?overview.waiting:filter==="planned"?overview.planned:filter==="all"?(showHistory?overview.all:overview.all.filter(x=>x.bucket!=="done")):overview.focus;
+ const projectSelect=mk("select");projectSelect.setAttribute("aria-label","Filtrar por artista");
+ for(const [key,label] of [["all","Todos os projetos"],["wildchains","WILDCHAINS"],["devil of a woman","Devil of a Woman"],["agency","Agência"],["other","Outros"]]){const opt=mk("option",label);opt.value=key;projectSelect.append(opt)}projectSelect.value=artistFilter;projectSelect.onchange=()=>{artistFilter=projectSelect.value;expanded=false;render()};
+ filters.append(projectSelect);
+ const search=mk("input");search.type="search";search.placeholder="Pesquisar assunto…";search.setAttribute("aria-label","Pesquisar assunto");search.value=query;
+ search.onchange=()=>{query=search.value;expanded=false;render()};
+ filters.append(search);list.append(filters);
+ const raw=filter==="waiting"?overview.waiting:filter==="planned"?overview.planned:filter==="all"?(showHistory?overview.all:overview.all.filter(x=>x.bucket!=="done")):overview.focus;
+ const q=query.trim().toLocaleLowerCase("pt-PT");
+ const selected=raw.filter(r=>matchesArtist(r)&&(!q||[r.title,r.artist,r.next_step].some(v=>String(v||"").toLocaleLowerCase("pt-PT").includes(q))));
  const rows=expanded?selected:selected.slice(0,6);
  for(const r of rows){
   const article=mk("article",undefined,"cc-work-row");article.dataset.state=r.overdue?"overdue":r.bucket;
@@ -170,7 +179,7 @@ function syncNav(view){
 window.addEventListener("caravela-control-view-opened",e=>{syncNav(e.detail?.view);if(e.detail?.view==="dashboard")void load()});
 window.addEventListener("caravela-control-authenticated",()=>{syncNav("dashboard");void load()});
 for(const event of ["caravela-control-booking-updated","caravela-control-contacts-updated","caravela-control-agenda-updated","caravela-control-bridge-updated"])window.addEventListener(event,()=>void load());
-window.addEventListener("caravela-control-signed-out",()=>{epoch++;data={};mail={};unavailable=[];loaded=false;expanded=false;showHistory=false;filter="focus";syncEpoch++;health.dataset.state="attention";health.textContent="Sessão terminada";modal.close();menu.close();render()});
+window.addEventListener("caravela-control-signed-out",()=>{epoch++;data={};mail={};unavailable=[];loaded=false;expanded=false;showHistory=false;filter="focus";artistFilter="all";query="";syncEpoch++;health.dataset.state="attention";health.textContent="Sessão terminada";modal.close();menu.close();render()});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!root.hidden)void load()});
 setInterval(()=>{if(!document.hidden&&!root.hidden)void load()},120000);
 })();

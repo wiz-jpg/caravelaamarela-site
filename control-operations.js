@@ -1,6 +1,7 @@
 /* Caravela Control operational overview (Preview only).
  * Read-only derived insights; no auto-email, automatic commercial status or guesswork.
  * Every displayed opportunity comes from the most recent captured source row. */
+import { operationalBackupStatus } from "./control-operational-backup.js";
 const DATE_RE=/^(\d{2})\/(\d{2})\/(\d{4})$/;
 const ISO_RE=/^\d{4}-\d{2}-\d{2}$/;
 const BLOCKED_RE=/não avançar|bloquead[oa]|não contactar|nao contactar|não enviar|nao enviar|falha de entrega|opt.out/i;
@@ -103,11 +104,12 @@ function freshness(run,now,threshold,configured){
 }
 export async function operationalOverview(env,{showDetails=false,now=Date.now()}={}){
   const db=env.ZOHO_DB;
-  const [zoho,sheets,mail,source,snapshot]=await Promise.all([
+  const [zoho,sheets,mail,source,snapshot,backup]=await Promise.all([
     latestRun(db,"zoho"),latestRun(db,"sheets"),
     db.prepare("SELECT folder_kind,COUNT(*) AS n FROM control_mail_headers GROUP BY folder_kind").all(),
     db.prepare("SELECT raw_json,captured_ms,row_count FROM control_source_revisions WHERE source_key='control_actions' ORDER BY captured_ms DESC LIMIT 1").first(),
-    db.prepare("SELECT s.entity_count,s.action_count,s.artist_count FROM control_snapshots s JOIN control_state t ON t.value=s.id WHERE t.key='active_snapshot' AND s.state='sealed'").first()
+    db.prepare("SELECT s.entity_count,s.action_count,s.artist_count FROM control_snapshots s JOIN control_state t ON t.value=s.id WHERE t.key='active_snapshot' AND s.state='sealed'").first(),
+    operationalBackupStatus(env).catch(()=>({configured:true,status:"unavailable",last_verified_ms:null}))
   ]);
   const signalTable=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='control_mail_signals'").first();
   const signalStats=signalTable?await db.prepare(
@@ -129,7 +131,7 @@ export async function operationalOverview(env,{showDetails=false,now=Date.now()}
   const derived=sourceActionTasks(actions.slice(1),now,showDetails);
   const msgCount=Object.fromEntries((mail.results||[]).map(r=>[r.folder_kind,r.n]));
   return {
-    ok:true,as_of_ms:now,
+    ok:true,as_of_ms:now,operational_backup:backup,
     mode:source?"sheets_snapshot":"historical_only",
     historical_counts:snapshot?{
       contacts:snapshot.entity_count,actions:snapshot.action_count,artists:snapshot.artist_count

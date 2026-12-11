@@ -40,8 +40,8 @@ test("action choices are named and decisions continue to be manual",()=>{
 
 test("Preview loads cache-busted current assets and never modifies main",()=>{
  const html=get("crm-control.html");
- assert.match(html,/control-native-ui\.js\?v=20261211practical1/);
- assert.match(html,/control-review-tasks-ui\.js\?v=20261211work2/);
+ assert.match(html,/control-native-ui\.js\?v=20261211overview2/);
+ assert.match(html,/control-review-tasks-ui\.js\?v=20261211overview2/);
  assert.match(html,/control-native\.css\?v=20261016focus1/);
  assert.doesNotMatch(html,/control-mail-drafts-ui\.js\?/);
  assert.match(html,/noindex,nofollow/);
@@ -50,7 +50,7 @@ test("Preview loads cache-busted current assets and never modifies main",()=>{
 
 test("daily focus is read-only and the complete queues remain accessible",()=>{
  const html=get("crm-control.html"),source=get("control-native-ui.js");
- assert.match(html,/control-workflow-priorities\.js\?v=20261016business1/);
+ assert.match(html,/control-workflow-priorities\.js\?v=20261211overview2/);
  assert.match(source,/selectDailyActions\(live,\{today,limit:5\}\)/);
  assert.match(source,/const allQueues=make\("details"/);
  assert.match(source,/allQueues\.append\(board\)/);
@@ -86,7 +86,7 @@ test("year-based booking and opportunities dashboard assets are loaded",()=>{
  const html=get("crm-control.html"),app=get("control-app.js");
  assert.match(html,/control-booking-board\.js\?v=20261017closed3/);
  assert.match(html,/control-booking-board-ui\.js\?v=20261211practical2/);
- assert.match(html,/control-opportunities-ui\.js\?v=20261211practical1/);
+ assert.match(html,/control-opportunities-ui\.js\?v=20261211overview2/);
  assert.match(app,/data-view="opportunities"/);
  assert.match(app,/\["opportunities", "Oportunidades"/);
  assert.match(get("control-native-ui.js"),/cc-booking-advanced/);
@@ -169,7 +169,7 @@ test("press directory is collapsible by location and, for Portugal, by district;
   geo=get("control-press-geography.js"),csv=get("control-press-csv.js");
  assert.match(html,/control-press-geography\.js\?v=20261017workflow3/);
  assert.match(html,/control-press-csv\.js\?v=20261017pressscope2/);
- assert.match(html,/control-press-ui\.js\?v=20261211practical1/);
+ assert.match(html,/control-press-ui\.js\?v=20261211overview2/);
  assert.match(ui,/mk\("details",undefined,nested\?/);
  assert.doesNotMatch(ui,/const isPortugal=key==="portugal"/);
  assert.doesNotMatch(ui,/if\(isPortugal\)/);
@@ -198,7 +198,7 @@ test("other contacts exclude promoters and show evidence-based specific types",(
 test("removing a native Other contact requires confirmation, verified server tombstone, and cross-view refresh",()=>{
  const html=get("crm-control.html"),ui=get("control-press-ui.js"),
   native=get("control-native-ui.js"),app=get("control-app.js");
- assert.match(html,/control-press-ui\.js\?v=20261211practical1/);
+ assert.match(html,/control-press-ui\.js\?v=20261211overview2/);
  assert.match(html,/control-app\.js\?v=20261211overview1/);
  assert.match(ui,/async function removeNativeContact\(c\)/);
  assert.match(ui,/!c\?\.revision\|\|c\.origin_id\|\|c\.historical/);
@@ -303,7 +303,7 @@ test("empty drafts and static opportunity source catalogs are collapsed by defau
   "control-booking-board-ui.js","control-home-focus-ui.js",
   "control-auto-review-ui.js",
   "control-opportunities-ui.js","control-vault-ui.js"
- ])assert.match(html,new RegExp(asset.replaceAll(".","\\.")+"\\?v="+(asset==="control-home-focus-ui.js"?"20261211work2":asset==="control-booking-board-ui.js"?"20261211practical2":asset==="control-opportunities-ui.js"?"20261211practical1":asset==="control-vault-ui.js"?"20261211work1":"20261017workflow3")));
+ ])assert.match(html,new RegExp(asset.replaceAll(".","\\.")+"\\?v="+(asset==="control-home-focus-ui.js"?"20261211work2":asset==="control-booking-board-ui.js"?"20261211practical2":asset==="control-opportunities-ui.js"?"20261211overview2":asset==="control-vault-ui.js"?"20261211work1":"20261017workflow3")));
 });
 test("live festival radar displays provider readiness and supports PT, ES, FR",()=>{
  const ui=get("control-booking-board-ui.js"),transport=get("control-vault-ui.js"),
@@ -357,7 +357,7 @@ test("workspace navigation always resets the previous view scroll",()=>{
 test("v4 loads isolated stylesheet and agenda assets; agenda route is restricted to managers",()=>{
  const html=get("crm-control.html"),app=get("control-app.js"),agenda=get("control-agenda-ui.js");
  assert.match(html,/control-v4\.css\?v=20261211triage1/);
- assert.match(html,/control-agenda-ui\.js\?v=20261211practical2/);
+ assert.match(html,/control-agenda-ui\.js\?v=20261211overview2/);
  assert.match(app,/data-view="agenda" data-min-role="manager"/);
  assert.match(agenda,/t\.request\("booking","GET"\)/);
  assert.doesNotMatch(agenda,/request\("booking","(?:POST|PATCH|DELETE)"\)/);
@@ -375,7 +375,7 @@ test("practical workspace separates phases and hides empty daily sections",()=>{
  assert.match(practical,/showContacts\("mail"\)/);
  assert.match(native,/showContacts\("directory"\)/);
  assert.match(practical,/Arquivo, cópias de segurança e ferramentas técnicas/);
- assert.match(html,/control-practical-ui\.js\?v=20261211practical1/);
+ assert.match(html,/control-practical-ui\.js\?v=20261211overview2/);
  for(const file of ["control-practical-ui.js","control-home-focus-ui.js","control-booking-board-ui.js","control-press-ui.js"])assert.doesNotThrow(()=>new Function(get(file)));
 });
 

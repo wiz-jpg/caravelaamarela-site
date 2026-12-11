@@ -47,9 +47,11 @@
  function overview(data,today,mail={},unavailable=[]){
   const missing=new Set(unavailable),get=k=>data[k]||[];
   const items=project(data,today),open=items.filter(x=>x.bucket!=="done");
-  const bookings=get("booking"),active=bookings.filter(x=>["contact_reported","sent_verified","reply_reported","negotiating"].includes(x.stage)),
+  const bookings=get("booking"),past=x=>x.event_date&&x.event_date<today,
+    active=bookings.filter(x=>["contact_reported","sent_verified","reply_reported","negotiating"].includes(x.stage)&&!past(x)),
+    pastOpen=bookings.filter(x=>["research","draft","contact_reported","sent_verified","reply_reported","negotiating"].includes(x.stage)&&past(x)),
     confirmed=bookings.filter(x=>x.stage==="confirmed"&&x.event_date&&x.event_date>=today),
-    preparing=bookings.filter(x=>["research","draft"].includes(x.stage));
+    preparing=bookings.filter(x=>["research","draft"].includes(x.stage)&&!past(x));
   const planned=get("agenda").filter(x=>x.status==="planned"&&x.kind!=="unavailable"&&x.end_date>=today);
   const horizon=new Date(today+"T12:00:00Z");horizon.setUTCDate(horizon.getUTCDate()+30);
   const soon=planned.filter(x=>x.start_date<=horizon.toISOString().slice(0,10));
@@ -61,7 +63,7 @@
   const counts=mail.counts||{};
   const row=(key,title,summary,detail,tone,dependencies=[key])=>({key,title,summary:dependencies.some(k=>missing.has(k))?"Por consultar":summary,detail:dependencies.some(k=>missing.has(k))?"Informação não confirmada nesta sessão":detail,tone});
   const areas=[
-   row("booking","Booking",active.length+" em curso · "+confirmed.length+" confirmados",preparing.length+" propostas em preparação / avaliação","yellow"),
+   row("booking","Booking",active.length+" em curso · "+confirmed.length+" confirmados",preparing.length+" em preparação"+(pastOpen.length?" · "+pastOpen.length+" datas passadas por rever":""),"yellow"),
    row("agenda","Agenda",soon.length+" compromissos nos próximos 30 dias",planned.length+" compromissos futuros registados","blue"),
    row("press_plans","Imprensa",campaigns.length+" campanhas ativas","Lançamentos, concertos e comunicação","violet"),
    row("opportunities","Oportunidades",opportunities.length+" candidaturas / apoios a acompanhar","Inclui oportunidades por confirmar","violet"),
@@ -70,10 +72,19 @@
    row("contacts","Rede",network+" contactos com revisão registada",get("contacts").length+" fichas operacionais","blue"),
    row("mail","Correspondência",mail.ok?(counts.pending||0)+" por rever · "+(counts.attention||0)+" a esclarecer":"Por consultar",mail.ok&&Number(mail.coverage?.unclassified)>0?"Análise ainda incompleta":"Histórico e sinais de acompanhamento","neutral")
   ];
-  const relevant=open.filter(x=>!(x.kind==="booking"&&["research","draft"].includes(x.record?.stage)&&!x.overlay&&!x.due_date));
+  const relevant=open.filter(x=>{
+   if(x.kind==="booking"&&x.record){
+    if(["research","draft"].includes(x.record.stage)&&!x.overlay&&!x.due_date)return false;
+    // Past proposed events remain in the full register but are not routine
+    // daily work unless a future or explicit follow-up still exists.
+    if(past(x.record)&&!x.overlay&&(!x.due_date||x.due_date<today))return false;
+   }
+   if(x.kind==="opportunities"&&x.record?.status==="research"&&!x.overlay&&!x.due_date&&!x.record?.next_step)return false;
+   return true;
+  });
   const upcoming=confirmed.map(x=>({date:x.event_date,title:x.contact_name||x.subject||"Concerto",artist:x.artist||"",record:x,kind:"booking"}))
     .concat(planned.filter(x=>x.kind!=="deadline").map(x=>({date:x.start_date,title:x.title,artist:x.artist||"",record:x,kind:"agenda"})))
-    .filter(x=>x.date>=today).sort((a,b)=>a.date.localeCompare(b.date));
+    .filter(x=>x.date>=today&&x.title).sort((a,b)=>a.date.localeCompare(b.date));
   const focus=relevant.filter(x=>x.bucket==="action"||x.bucket==="decision").sort((a,b)=>Number(b.overdue)-Number(a.overdue)||(a.due_date||"9999").localeCompare(b.due_date||"9999")||Number(b.priority==="high")-Number(a.priority==="high"));
   return {areas,focus,upcoming,all:items};
  }

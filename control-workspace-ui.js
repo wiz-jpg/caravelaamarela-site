@@ -10,7 +10,7 @@ const labels={booking:"Booking",agenda:"Agenda",finance:"Finanças",press_plans:
 const views={booking:"booking",agenda:"agenda",finance:"finance",press_plans:"press",opportunities:"opportunities",contacts:"other-contacts",partnerships:"partnerships",mail:"contacts"};
 const states={action:"A fazer",decision:"A decidir",waiting:"A aguardar",upcoming:"Planeado",done:"Tratado"};
 const workspace=mk("section",undefined,"cc-workspace-today"),bar=mk("div",undefined,"cc-work-top"),title=mk("div");
-title.append(mk("h2","A agência num só lugar"));bar.append(title,button("+ Registar",()=>edit({kind:"work_items",title:"",status:"action",priority:"medium",channel:"other"}),"cc-primary"));
+bar.append(title,button("+ Registar",()=>edit({kind:"work_items",title:"",status:"action",priority:"medium",channel:"other"}),"cc-primary"));
 const counts=mk("div",undefined,"cc-overview-areas"),list=mk("div",undefined,"cc-work-list"),notice=mk("p","A consultar os registos…","cc-work-notice"),calendar=mk("section",undefined,"cc-overview-calendar");
 notice.setAttribute("role","status");workspace.append(bar,notice,counts,calendar,list);
 root.querySelector(".cc-panel-head")?.after(workspace);
@@ -45,7 +45,7 @@ function render(){
   b.append(mk("time",item.date.split("-").reverse().join("/")),mk("div",item.title+(item.artist?" · "+item.artist:"")),mk("span","›"));calendar.append(b);
  }
  if(!overview.upcoming.length)calendar.append(mk("p","Sem compromissos futuros registados.","cc-work-empty"));
- const focusHead=mk("div",undefined,"cc-overview-heading");focusHead.append(mk("h3","Próximos passos"),mk("small",overview.focus.length+" em aberto"));list.append(focusHead);
+ const focusHead=mk("div",undefined,"cc-overview-heading");focusHead.append(mk("h3","Próximos passos"),mk("small",overview.focus.length+" a rever"));list.append(focusHead);
  const rows=expanded?(showHistory?overview.all:overview.all.filter(x=>x.bucket!=="done")):overview.focus.slice(0,4);
  for(const r of rows){
   const article=mk("article",undefined,"cc-work-row");article.dataset.state=r.overdue?"overdue":r.bucket;
@@ -137,7 +137,7 @@ const more=button("Mais",()=>{
  menu.append(button("Terminar sessão",()=>{menu.close();$("cc-logout")?.click()}));menu.showModal();
 });
 const navButtons=new Map();
-for(const [view,label,symbol] of [["dashboard","Geral","⌂"],["booking","Booking","◇"],["agenda","Agenda","▦"],["contacts","Histórico","✉"]]){
+for(const [view,label,symbol] of [["dashboard","Geral","⌂"],["booking","Booking","◇"],["agenda","Agenda","▦"],["contacts","Emails","✉"]]){
  const b=button("",()=>window.CaravelaControlApp.openView(view));b.append(mk("span",symbol),mk("small",label));nav.append(b);navButtons.set(view,b);
 }
 more.replaceChildren(mk("span","☰"),mk("small","Mais"));nav.append(more);app.append(nav);

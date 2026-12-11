@@ -18,7 +18,7 @@ test("deadlines rank by real date; a distant date is not an urgent task",()=>{
  assert.equal(select(rows,{today:"2026-10-16"})[0].category,"overdue");
 });
 
-test("no imaginary overdue status for an undated offer or reported reply",()=>{
+test("missing ownership alone never makes an undated prospect urgent",()=>{
  const rows=[
   base("research"),
   base("reply",{stage:"reply_reported"}),
@@ -29,7 +29,7 @@ test("no imaginary overdue status for an undated offer or reported reply",()=>{
   base("declined",{stage:"declined",due_date:"2026-10-01"})
  ];
  const result=select(rows,{today:"2026-10-16"});
- assert.deepEqual(result.map(x=>x.id),["negotiation","reply","owner"]);
+ assert.deepEqual(result.map(x=>x.id),["negotiation","reply"]);
  assert.ok(result.every(x=>!x.dueDate&&!["overdue","today"].includes(x.category)));
 });
 

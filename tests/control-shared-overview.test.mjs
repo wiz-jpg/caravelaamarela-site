@@ -23,3 +23,16 @@ test("daily view does not load mail composer or display owner controls",()=>{
  assert.doesNotMatch(read("control-workspace-ui.js"),/ownerSelect|Sem responsável|field\("Responsável"/);
  assert.doesNotThrow(()=>new Function(read("control-workspace-ui.js")));
 });
+
+test("past proposals remain accessible but do not inflate the main active booking count",()=>{
+ const past={id:"p",stage:"negotiating",event_date:"2026-10-10",contact_name:"Old",subject:"2026",due_date:"2026-09-10"};
+ const r=overview({booking:[past]},"2026-12-11");
+ assert.equal(r.areas.find(x=>x.key==="booking").summary,"0 em curso · 0 confirmados");
+ assert.match(r.areas.find(x=>x.key==="booking").detail,/1 datas passadas/);
+ assert.equal(r.focus.length,0);assert.equal(r.all.length,1);
+});
+test("operational screens contain no active mail composer shortcuts",()=>{
+ for(const file of ["control-native-ui.js","control-review-tasks-ui.js","control-workspace-ui.js"]){
+  const c=read(file);assert.doesNotMatch(c,/caravela-control-draft-compose|Preparar email/);
+ }
+});

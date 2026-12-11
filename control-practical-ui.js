@@ -14,7 +14,7 @@ if(contacts){
   else directory.append(child);
  }
  const tabs=mk("div",undefined,"cc-phase-tabs");tabs.setAttribute("role","group");tabs.setAttribute("aria-label","Emails e contactos");
- const emailButton=mk("button","Emails a rever","cc-neutral"),contactButton=mk("button","Pesquisar contactos","cc-neutral");
+ const emailButton=mk("button","Correspondência","cc-neutral"),contactButton=mk("button","Contactos","cc-neutral");
  emailButton.type=contactButton.type="button";
  showContacts=which=>{
   const isMail=which!=="directory";mail.hidden=!isMail;directory.hidden=isMail;

@@ -101,3 +101,9 @@
 #control-app .cc-work-optional{border-top:1px solid #3a4556;padding-top:10px}
 #control-app .cc-work-optional label{margin-top:10px}
 @media(max-width:699px){#control-app .cc-overview-areas{grid-template-columns:1fr;gap:6px;margin-bottom:18px}#control-app .cc-overview-area{min-height:66px;padding:10px 12px}#control-app .cc-overview-area small{display:none}#control-app .cc-work-row-main>strong{font-size:15px}}
+
+#control-app .cc-overview-areas{gap:7px}
+#control-app .cc-overview-area{min-height:74px;padding:10px 12px}
+#control-app .cc-overview-area p{margin:3px 0}
+#control-app .cc-work-top{margin:0 0 8px}
+@media(max-width:699px){#control-app .cc-overview-area{min-height:53px;padding:8px 11px}#control-app .cc-overview-area p{font-size:13px}#control-app .cc-overview-area[data-tone=yellow] small,#control-app .cc-overview-area[data-tone=neutral] small{display:block}}

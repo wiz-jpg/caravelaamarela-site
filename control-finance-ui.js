@@ -45,7 +45,7 @@ function render(){
   const detail=el("p",types[x.type]+" · "+categories[x.category]+" · "+(x.artist||"Caravela")+(x.due_date?" · "+x.due_date:""),"cc-finance-detail");
   const amount=el("div",fmt(x.amount),x.type==="income"?"cc-finance-positive":"cc-finance-negative");
   card.append(detail,amount);
-  if(x.owner)card.append(el("small","Responsável: "+x.owner));
+
   const act=el("button","Editar","cc-neutral");act.type="button";act.onclick=()=>openEditor(x);card.append(act);list.append(card);
  }
 }
@@ -71,7 +71,7 @@ function openEditor(entry=null){
  fields.due_date=addField(form,"due_date","Vencimento","date");
  fields.settled_date=addField(form,"settled_date","Data de liquidação","date");
  fields.reference=addField(form,"reference","Referência do comprovativo","text");
- fields.owner=addField(form,"owner","Responsável","text");
+ fields.owner=addField(form,"owner","Registo interno","text");fields.owner.closest("label").hidden=true;
  fields.category_note=addField(form,"category_note","Nota de categoria","text");
  fields.notes=addField(form,"notes","Notas internas","text");
  const syncCategories=()=>{

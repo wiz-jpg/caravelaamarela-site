@@ -243,7 +243,7 @@
       card.append(mk("small",category.basis));
       if(c.source_label)card.append(mk("small","Origem: "+c.source_label));
       if(c.source_contact_person)card.append(mk("small","Interlocutor: "+c.source_contact_person));
-      if(c.owner)card.append(mk("small","Responsável: "+c.owner));
+
       if(c.network_priority==="high")card.append(mk("small","Prioridade estratégica alta"));
       if(c.network_goal)card.append(mk("small","Objetivo: "+c.network_goal));
       if(c.next_step)card.append(mk("small","Próximo passo: "+c.next_step));

@@ -113,6 +113,8 @@
         if(previous)window.dispatchEvent(new Event("caravela-control-bridge-updated"));
       }
     }
+    const backup=data.operational_backup;
+    if(backup){const verified=backup.status==="verified"&&backup.last_verified_ms&&time-backup.last_verified_ms<36*3600000;holder.append(info("Backup operacional",backup.last_verified_ms?"Verificado · "+fmt(backup.last_verified_ms)+(verified?"":" · Rever"):(backup.configured?"Primeira cópia por confirmar":"Por configurar"),verified?"recent":"warning"));}
     const source=!data.bridge?.configured&&data.mode!=="historical_only"&&data.operational?.needs_source_review;
     const mode=data.mode==="historical_only"?"Arquivo histórico preservado · gestão diária no Booking nativo":
       "Fonte AÇÕES capturada em "+fmt(data.sheet_last_capture_ms);

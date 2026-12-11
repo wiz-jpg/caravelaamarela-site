@@ -8,6 +8,7 @@ import { contactReviewHandler } from "./control-contact-review.js";
 import { handleFestivalSearch } from "./control-festival-search.js";
 import { handleMailReviewTasks, handleResolveMailBooking } from "./control-review-tasks.js";
 import { handleMailDrafts } from "./control-mail-drafts.js";
+import { backupOperational } from "./control-operational-backup.js";
 /* Caravela Control vault. Private Preview only; no destructive or outbound operations. */
 const CONTROL_HOST="feature-zoho-mail-readonly-o.caravelaamarela-site.pages.dev";
 const CONTROL_MAILBOX="booking@caravelaamarela.com";
@@ -203,7 +204,12 @@ export async function handleControl(request,env,url,zohoReader) {
       if(!env.CONTROL_GOOGLE_SERVICE_ACCOUNT_JSON||
          (!env.CONTROL_BRIDGE_SHEET_ID&&(!env.CONTROL_ACTIONS_SHEET_ID||!env.CONTROL_ARTISTS_SHEET_ID)))
         return reject("sheets_credentials_required",409);
-      try{return respond(await syncGoogleSheets(env,{trigger:cron?"cron":"manual"}));}
+      try{
+        const result=await syncGoogleSheets(env,{trigger:cron?"cron":"manual"});
+        // Existing authenticated cron only. A backup failure must not mask a successful source sync.
+        if(cron&&result.ok)try{await backupOperational(env)}catch{}
+        return respond(result);
+      }
       catch(error){return respond({ok:false,error:"sheets_sync_failed",diagnostic:sheetsDiagnostic(error)},502);}
     }
     if(route==="zoho/sync"){

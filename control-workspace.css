@@ -116,3 +116,5 @@
 #control-app .cc-overview-section-title{grid-column:1/-1;margin:0 0 4px;font-size:17px}
 #control-app .cc-overview-follow{margin-top:18px}
 @media(min-width:1000px){#control-app .cc-overview-areas{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+#control-app .cc-work-filters input[type=search]{min-height:44px;min-width:170px;flex:1;padding:8px 12px;border:1px solid #53627a;border-radius:10px;background:#1c2330;color:#e3eaf5;font-size:16px}

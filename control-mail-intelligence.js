@@ -1,6 +1,7 @@
 /* Preview-only Zoho mail interpretation, based on explicit readable content.
  * Never store bodies, subjects, snippets or attachments. Heuristic signals
  * require operator review; do not update booking status or authorize outreach. */
+import {automaticSender} from "./control-mail-triage.js";
 const ADDRESS=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const firstMessage=text=>{
   const s=String(text||"").slice(0,120000)
@@ -56,12 +57,15 @@ export async function interpretIndexedMessages(db,mailbox,readContent,{limit=6}=
     if(!isId(msg.folder_id)||!isId(msg.message_id))continue;
     examined++;
     try{
-      const result=await readContent({folderId:msg.folder_id,messageId:msg.message_id});
-      // A provider failure/shape change must not be marked as reviewed.
-      if(typeof result?.content!=="string")throw Error("zoho_invalid_content_shape");
-      const content=result.content;
-      const finding=interpretMailContent({content,direction:"incoming"});
-      const address=String(msg.from_email||"").toLowerCase();
+      const address=String(msg.from_email||"").trim().toLowerCase();
+      let finding;
+      if(automaticSender(address)){
+        finding={topic:"other",signal:"none",confidence:"insufficient",reason_code:"automatic_sender"};
+      }else{
+        const result=await readContent({folderId:msg.folder_id,messageId:msg.message_id});
+        if(typeof result?.content!=="string")throw Error("zoho_invalid_content_shape");
+        finding=interpretMailContent({content:result.content,subject:result.subject||"",direction:"incoming"});
+      }
       // Keep only the exact source address. Never persist internal mailbox aliases as a lead.
       const outside=ADDRESS.test(address)&&address!==mailbox?address:null;
       const saved=await db.prepare(

@@ -2,6 +2,7 @@
  * A mail classification can open a TASK for human review, never a deal or outreach permission.
  * Never persist subjects, bodies or snippets, and never infer a specific artist/event. */
 import {nativeArchive,handleNative} from "./control-native.js";
+import {ACTIVE_DAYS,SCOPES,automaticSenderSQL} from "./control-mail-triage.js";
 
 const MAILBOX="booking@caravelaamarela.com";
 const VALID_ID=/^\d{1,35}$/;
@@ -34,6 +35,7 @@ export async function materializeMailReviewTasks(db,{limit=80,now=Date.now()}={}
     "AND s.external_email IS NOT NULL AND s.external_email<>? "+
     "AND s.external_email NOT LIKE 'noreply@%' AND s.external_email NOT LIKE 'no-reply@%' "+
     "AND s.external_email NOT LIKE 'donotreply@%' AND s.external_email NOT LIKE 'postmaster@%' "+
+    "AND NOT "+automaticSenderSQL("s.external_email")+" "+
     "AND t.message_id IS NULL ORDER BY s.observed_ms DESC LIMIT ?"
   ).bind(now,now,MAILBOX,MAILBOX,count).run();
   return {enabled:true,created:Number(saved.meta?.changes??saved.changes??0),read_only_source:true};
@@ -85,30 +87,49 @@ async function linkedContacts(env,rows,url){
 }
 
 
-/* Read-only classification. A later sent message to the exact sender in the
- * same nonempty thread is evidence of a reply, not of a resolved agreement.
- * Confirmations and declines always stay visible until human review. */
-const QUEUE_CTE = `WITH outgoing AS (
- SELECT h.thread_id,lower(trim(r.value)) AS recipient,MAX(h.received_ms) AS last_sent_ms
+/* Read-only triage. Later sends are evidence of activity, not resolution. */
+const QUEUE_CTE = `WITH sent AS (
+ SELECT h.thread_id,lower(trim(r.value)) AS recipient,h.received_ms AS sent_ms
  FROM control_mail_headers h
  JOIN json_each(CASE WHEN json_valid(h.to_json) THEN
    CASE WHEN json_type(h.to_json)='array' THEN h.to_json ELSE '[]' END ELSE '[]' END) r
- WHERE h.mailbox=? AND h.folder_kind='outgoing' AND h.received_ms IS NOT NULL
- AND h.thread_id IS NOT NULL AND trim(h.thread_id)<>'' AND h.thread_id<>'0'
- AND r.type='text'
- GROUP BY h.thread_id,lower(trim(r.value))
-), queue AS (
+ WHERE h.mailbox=? AND h.folder_kind='outgoing' AND h.received_ms IS NOT NULL AND r.type='text'
+), outgoing AS (
+ SELECT thread_id,recipient,MAX(sent_ms) AS last_sent_ms
+ FROM sent WHERE thread_id IS NOT NULL AND trim(thread_id)<>'' AND thread_id<>'0'
+ GROUP BY thread_id,recipient
+), recipients AS (
+ SELECT recipient,MAX(sent_ms) AS last_sent_ms FROM sent GROUP BY recipient
+), candidates AS (
  SELECT t.message_id,t.status,t.revision,t.created_ms,s.external_email,s.thread_id,
  s.message_ms,s.topic,s.signal,s.confidence,s.reason_code,
- CASE WHEN t.status='pending' AND s.signal IN ('needs_reply','interest')
-   AND s.message_ms IS NOT NULL AND s.external_email IS NOT NULL
-   AND s.thread_id IS NOT NULL AND trim(s.thread_id)<>'' AND s.thread_id<>'0'
-   AND o.last_sent_ms>s.message_ms
- THEN 'responded' ELSE 'active' END AS queue_state
+ o.last_sent_ms AS same_thread_sent_ms,p.last_sent_ms AS recipient_sent_ms,
+ CASE WHEN s.thread_id IS NOT NULL AND trim(s.thread_id)<>'' AND s.thread_id<>'0'
+ THEN MAX(s.message_ms) OVER (PARTITION BY s.thread_id,lower(trim(s.external_email)),s.topic)
+ ELSE NULL END AS latest_thread_signal_ms
  FROM control_review_tasks t JOIN control_mail_signals s
  ON s.mailbox=t.mailbox AND s.folder_kind=t.folder_kind AND s.message_id=t.message_id
  LEFT JOIN outgoing o ON o.thread_id=s.thread_id AND o.recipient=lower(trim(s.external_email))
+ LEFT JOIN recipients p ON p.recipient=lower(trim(s.external_email))
  WHERE t.mailbox=? AND t.folder_kind='incoming'
+), reasoned AS (
+ SELECT *, CASE
+ WHEN ${automaticSenderSQL("external_email")} THEN 'automatic_sender'
+ WHEN message_ms IS NOT NULL AND latest_thread_signal_ms>message_ms THEN 'newer_thread_signal'
+ WHEN message_ms IS NOT NULL AND same_thread_sent_ms>message_ms THEN 'later_same_thread'
+ WHEN message_ms IS NOT NULL AND recipient_sent_ms>message_ms THEN 'later_recipient'
+ WHEN message_ms IS NULL THEN 'date_unknown'
+ WHEN message_ms<? THEN 'older_than_window'
+ ELSE 'recent_unanswered' END AS triage_reason FROM candidates
+), queue AS (
+ SELECT *, CASE triage_reason
+ WHEN 'automatic_sender' THEN 'system'
+ WHEN 'newer_thread_signal' THEN 'historical'
+ WHEN 'later_same_thread' THEN 'responded'
+ WHEN 'later_recipient' THEN 'responded'
+ WHEN 'date_unknown' THEN 'historical'
+ WHEN 'older_than_window' THEN 'historical'
+ ELSE 'active' END AS queue_state FROM reasoned
 )`;
 
 export async function handleMailReviewTasks(request,env,url,{actor=""}={}){
@@ -118,34 +139,41 @@ export async function handleMailReviewTasks(request,env,url,{actor=""}={}){
   try{
     if(!(await schemaReady(db)))return error("review_tasks_migration_required",409);
     if(request.method==="GET"){
-      const scope=url.searchParams.get("scope")==="responded"?"responded":"active";
+      const requested=url.searchParams.get("scope");
+      const scope=SCOPES.includes(requested)?requested:"active";
+      const cutoff=Date.now()-ACTIVE_DAYS*86400000;
+      const signal=url.searchParams.get("signal")||"all";
+      const allowedSignal=["interest","decline","possible_confirmation","needs_reply"].includes(signal)?signal:"all";
+      const search=String(url.searchParams.get("q")||"").trim().toLowerCase().slice(0,180);
+      const where="status='pending' AND queue_state=? AND (?='all' OR signal=?) AND (?='' OR instr(lower(coalesce(external_email,'')),?)>0)";
+      const filterArgs=[scope,allowedSignal,allowedSignal,search,search];
       const rawPage=Number(url.searchParams.get("page")||0);
       const page=Number.isSafeInteger(rawPage)?Math.max(0,Math.min(10000,rawPage)):0;
-      const pageSize=80;
+      const pageSize=20;
       const [counts,items]=await Promise.all([
-        db.prepare(QUEUE_CTE+" SELECT status,queue_state,COUNT(*) AS n FROM queue GROUP BY status,queue_state").bind(MAILBOX,MAILBOX).all(),
+        db.prepare(QUEUE_CTE+" SELECT status,queue_state,COUNT(*) AS n FROM queue GROUP BY status,queue_state").bind(MAILBOX,MAILBOX,cutoff).all(),
         db.prepare(QUEUE_CTE+
-          " SELECT * FROM queue WHERE status='pending' AND queue_state=? "+
-          "ORDER BY CASE signal WHEN 'possible_confirmation' THEN 0 WHEN 'needs_reply' THEN 1 "+
-          "WHEN 'interest' THEN 2 ELSE 3 END,COALESCE(message_ms,created_ms) DESC,message_id DESC LIMIT ? OFFSET ?"
-        ).bind(MAILBOX,MAILBOX,scope,pageSize,page*pageSize).all()
+          " SELECT *,COUNT(*) OVER() AS filtered_total FROM queue WHERE "+where+
+          " ORDER BY COALESCE(message_ms,created_ms) DESC,CASE signal WHEN 'possible_confirmation' THEN 0 WHEN 'needs_reply' THEN 1 WHEN 'interest' THEN 2 ELSE 3 END,message_id DESC LIMIT ? OFFSET ?"
+        ).bind(MAILBOX,MAILBOX,cutoff,...filterArgs,pageSize,page*pageSize).all()
       ]);
-      const rows=items.results||[],matches=await linkedContacts(env,rows,url);
-      const summary={pending:0,responded:0,reviewed:0,dismissed:0};
+      const rows=items.results||[],matches=scope==="system"?new Map():await linkedContacts(env,rows,url);
+      const summary={pending:0,responded:0,historical:0,system:0,reviewed:0,dismissed:0};
       for(const row of counts.results||[]){
-        const key=row.status==="pending"?(row.queue_state==="responded"?"responded":"pending"):row.status;
+        const key=row.status==="pending"?(row.queue_state==="active"?"pending":row.queue_state):row.status;
         if(Object.hasOwn(summary,key))summary[key]+=Number(row.n)||0;
       }
       return json({ok:true,source:"zoho_signals",kind:"human_review_queue",scope,page,page_size:pageSize,
-        counts:{...summary,pending_total:summary.pending+summary.responded},
-        tasks:rows.map(({message_id,status,revision,created_ms,external_email,thread_id,message_ms,topic,signal,confidence,reason_code,queue_state})=>{
+        active_days:ACTIVE_DAYS,filtered_total:Number(rows[0]?.filtered_total||0),
+        counts:{...summary,pending_total:summary.pending+summary.responded+summary.historical+summary.system},
+        tasks:rows.map(({message_id,status,revision,created_ms,external_email,thread_id,message_ms,topic,signal,confidence,reason_code,queue_state,triage_reason})=>{
           const addr=normalizeEmail(external_email),linked=matches.get(addr)||{matches:[],association:"unknown"};
           return {message_id,status,revision,created_ms,external_email:addr,thread_id,
-            message_ms,topic,signal,confidence,reason_code,queue_state,...linked,requires_review:true};
+            message_ms,topic,signal,confidence,reason_code,queue_state,triage_reason,...linked,requires_review:true};
         }),
-        limits:["Resposta observada não significa assunto resolvido. Todas as tarefas continuam disponíveis para revisão.",
-          "Só se separa uma pergunta/interesse com envio posterior para o destinatário exato na mesma conversa.",
-          "Concluir ou descartar uma tarefa não altera contactos, autorização de envio, booking ou finanças."]});
+        limits:["A fila diária mostra sinais recentes sem envio posterior observado. Outro envio para o mesmo endereço não prova resposta à mesma conversa.",
+          "Mensagens antigas, sinais anteriores e notificações ficam separados, não apagados. Uma nova mensagem pode voltar à fila.",
+          "Concluir ou descartar uma tarefa não altera contactos, booking ou finanças."]});
     }
     if(request.method!=="PATCH")return error("method_not_allowed",405);
     if(!actor||request.headers.get("X-Caravela-Request")!=="1"||

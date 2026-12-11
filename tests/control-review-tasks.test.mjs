@@ -10,6 +10,7 @@ const HOST="https://feature-zoho-mail-readonly-o.caravelaamarela-site.pages.dev"
 const ADMIN="admin-"+"z".repeat(48);
 const CRON="cron-"+"z".repeat(48);
 let sql,env;
+const STAMP=Date.now()-86400000;
 function adapter(db){
  const stmt=(query,args=[])=>({
   async first(){return db.prepare(query).get(...args)||null},
@@ -37,11 +38,11 @@ afterEach(()=>sql.close());
 function insert(id,email="venue@example.test",topic="booking",signal="interest",confidence="rule_based"){
  sql.prepare("INSERT INTO control_mail_headers(mailbox,folder_kind,message_id,folder_id,from_email,"+
   "to_json,received_ms,thread_id,first_seen_ms) VALUES (?,?,?,?,?,?,?,?,?)")
- .run(ADDRESS,"incoming",id,"11",email,"[]",1790000000000,"123",1790000000000);
+ .run(ADDRESS,"incoming",id,"11",email,"[]",STAMP,"123",STAMP);
  sql.prepare("INSERT INTO control_mail_signals(mailbox,folder_kind,message_id,thread_id,"+
   "external_email,message_ms,topic,signal,confidence,reason_code,classifier_version,observed_ms) "+
   "VALUES (?,?,?,?,?,?,?,?,?,?,1,?)")
- .run(ADDRESS,"incoming",id,"123",email,1790000000000,topic,signal,confidence,"test_rule",1790000000000);
+ .run(ADDRESS,"incoming",id,"123",email,STAMP,topic,signal,confidence,"test_rule",STAMP);
 }
 function call(method="GET",body=null,token=ADMIN,headers={}){
  const url=new URL(HOST+"/api/control/mail/review-tasks");
@@ -214,38 +215,76 @@ test("stale booking revision leaves a pending Zoho task unchanged",async()=>{
  assert.equal(sql.prepare("SELECT COUNT(*) n FROM control_decision_events WHERE operation='crm_booking_v1'").get().n,1);
 });
 
-test("later exact-thread reply is separated, never deleted, while confirmation stays visible",async()=>{
+test("later sends separate old signals even when thread IDs differ; no commercial decision",async()=>{
  insert("1001","venue@example.test","booking","needs_reply");
  insert("1002","venue@example.test","booking","possible_confirmation");
  insert("1003","other@example.test","press","needs_reply");
  insert("1004","venue@example.test","booking","interest");
  sql.prepare("UPDATE control_mail_signals SET thread_id=? WHERE message_id=?").run("different","1004");
  sql.prepare("INSERT INTO control_mail_headers(mailbox,folder_kind,message_id,folder_id,from_email,to_json,received_ms,thread_id,first_seen_ms) VALUES (?,?,?,?,?,?,?,?,?)")
- .run(ADDRESS,"outgoing","1005","12",ADDRESS,JSON.stringify(["venue@example.test"]),1790000001000,"123",1790000001000);
+ .run(ADDRESS,"outgoing","1005","12",ADDRESS,JSON.stringify(["venue@example.test"]),STAMP+1000,"123",STAMP+1000);
  await materializeMailReviewTasks(env.ZOHO_DB);
  const data=await (await call()).json();
- assert.equal(data.counts.pending,3);
- assert.equal(data.counts.responded,1);
+ assert.equal(data.counts.pending,1);
+ assert.equal(data.counts.responded,3);
  assert.equal(data.counts.pending_total,4);
- assert.deepEqual(data.tasks.map(x=>x.message_id).sort(),["1002","1003","1004"]);
+ assert.deepEqual(data.tasks.map(x=>x.message_id),["1003"]);
  const url=new URL(HOST+"/api/control/mail/review-tasks?scope=responded&page=0");
  const archived=await handleControl(new Request(url,{headers:{Authorization:"Bearer "+ADMIN}}),env,url);
  const archive=await archived.json();
- assert.equal(archive.tasks[0].message_id,"1001");
- assert.equal(archive.tasks[0].queue_state,"responded");
+ assert.deepEqual(archive.tasks.map(x=>x.message_id).sort(),["1001","1002","1004"]);
+ assert.equal(archive.tasks.find(x=>x.message_id==="1004").triage_reason,"later_recipient");
+ assert.equal(archive.tasks.find(x=>x.message_id==="1001").triage_reason,"later_same_thread");
  assert.equal(sql.prepare("SELECT COUNT(*) n FROM control_review_tasks WHERE status='pending'").get().n,4);
  assert.equal(sql.prepare("SELECT COUNT(*) n FROM control_decision_events").get().n,0);
 });
-test("earlier sends, missing thread, missing timestamp and malformed recipients never hide tasks",async()=>{
+test("earlier sends and malformed recipients never suppress recent signals; missing dates remain historical",async()=>{
  insert("1011","venue@example.test","booking","needs_reply");
  insert("1012","venue@example.test","booking","needs_reply");
  insert("1013","venue@example.test","booking","needs_reply");
  sql.prepare("UPDATE control_mail_signals SET thread_id=NULL WHERE message_id='1012'").run();
  sql.prepare("UPDATE control_mail_signals SET message_ms=NULL WHERE message_id='1013'").run();
  const stmt=sql.prepare("INSERT INTO control_mail_headers(mailbox,folder_kind,message_id,folder_id,from_email,to_json,received_ms,thread_id,first_seen_ms) VALUES (?,?,?,?,?,?,?,?,?)");
- stmt.run(ADDRESS,"outgoing","1021","12",ADDRESS,JSON.stringify(["venue@example.test"]),1789999999000,"123",1790000001000);
- stmt.run(ADDRESS,"outgoing","1022","12",ADDRESS,"invalid",1790000001000,"123",1790000001000);
+ stmt.run(ADDRESS,"outgoing","1021","12",ADDRESS,JSON.stringify(["venue@example.test"]),STAMP-1000,"123",STAMP+1000);
+ stmt.run(ADDRESS,"outgoing","1022","12",ADDRESS,"invalid",STAMP+1000,"123",STAMP+1000);
  await materializeMailReviewTasks(env.ZOHO_DB);
  const data=await (await call()).json();
- assert.equal(data.counts.pending,3);assert.equal(data.counts.responded,0);
+ assert.equal(data.counts.pending,2);assert.equal(data.counts.historical,1);assert.equal(data.counts.responded,0);
+});
+
+async function listScope(scope,query=""){
+ const url=new URL(HOST+"/api/control/mail/review-tasks?scope="+scope+query);
+ return (await handleControl(new Request(url,{headers:{Authorization:"Bearer "+ADMIN}}),env,url)).json();
+}
+test("existing technical false positives and old mail leave daily work without deleting tasks",async()=>{
+ insert("1101","mailer-daemon@example.test","booking","needs_reply");
+ insert("1102","notifications@forms.caravelaamarela.com","booking","needs_reply");
+ insert("1103","unknown-human@example.test","booking","needs_reply");
+ insert("1104","old@example.test","booking","possible_confirmation");
+ for(const id of ["1101","1102"])sql.prepare("INSERT INTO control_review_tasks(mailbox,folder_kind,message_id,status,revision,created_ms,updated_ms) VALUES(?, 'incoming',?,'pending',0,?,?)").run(ADDRESS,id,STAMP,STAMP);
+ sql.prepare("UPDATE control_mail_signals SET message_ms=? WHERE message_id='1104'").run(STAMP-60*86400000);
+ await materializeMailReviewTasks(env.ZOHO_DB);
+ const a=await listScope("active");
+ assert.deepEqual(a.tasks.map(x=>x.message_id),["1103"]);
+ assert.equal(a.counts.system,2);assert.equal(a.counts.historical,1);
+ assert.equal((await listScope("system")).tasks.length,2);
+ assert.equal((await listScope("historical")).tasks[0].message_id,"1104");
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM control_review_tasks WHERE status='pending'").get().n,4);
+});
+test("newer incoming signal returns to daily work after earlier send and supersedes only same-thread older signals",async()=>{
+ insert("1201","venue@example.test","booking","needs_reply");
+ insert("1202","venue@example.test","booking","interest");
+ insert("1203","venue@example.test","booking","needs_reply");
+ insert("1204","venue@example.test","press","needs_reply");
+ sql.prepare("UPDATE control_mail_signals SET message_ms=? WHERE message_id='1202'").run(STAMP+2000);
+ sql.prepare("UPDATE control_mail_signals SET thread_id='other',message_ms=? WHERE message_id='1203'").run(STAMP+3000);
+ sql.prepare("UPDATE control_mail_signals SET message_ms=? WHERE message_id='1204'").run(STAMP+4000);
+ sql.prepare("INSERT INTO control_mail_headers(mailbox,folder_kind,message_id,folder_id,from_email,to_json,received_ms,thread_id,first_seen_ms) VALUES (?,?,?,?,?,?,?,?,?)")
+ .run(ADDRESS,"outgoing","1205","12",ADDRESS,JSON.stringify(["venue@example.test"]),STAMP+1000,"123",STAMP);
+ await materializeMailReviewTasks(env.ZOHO_DB);
+ const a=await listScope("active");
+ assert.deepEqual(a.tasks.map(x=>x.message_id).sort(),["1202","1203","1204"]);
+ assert.equal((await listScope("historical")).tasks[0].triage_reason,"newer_thread_signal");
+ assert.equal((await listScope("active","&signal=interest&q=venue")).filtered_total,1);
+ assert.equal((await listScope("active","&q=unrelated")).filtered_total,0);
 });

@@ -75,6 +75,14 @@ export async function syncZohoMail(request,env,url,zohoReader,{trigger="manual"}
   if(!(await lockRun(db,id)))return {ok:false,error:"sync_in_progress",status:409};
   let scanned=0,newRows=0;
   try {
+    // The deployed worker may still wake every ten minutes. Do not repeat
+    // expensive work until the previous successful scan is at least 25 min old.
+    // Failed runs do not advance this checkpoint and are retried by the next wake.
+    if(trigger==="cron"){
+      const last=await db.prepare("SELECT completed_ms FROM control_sync_runs WHERE provider='zoho' AND status='complete' ORDER BY started_ms DESC LIMIT 1").first();
+      if(last?.completed_ms&&now-last.completed_ms>=0&&now-last.completed_ms<25*60000)
+        return {ok:true,provider:"zoho",read_only:true,skipped:true,reason:"recent_success",new_records:0};
+    }
     const folders=await providerRead(url,"folders",request,env,zohoReader);
     if(!Array.isArray(folders))throw new Error("zoho_invalid_folders");
     const kinds=["incoming","outgoing"];

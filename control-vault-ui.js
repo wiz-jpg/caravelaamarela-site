@@ -40,7 +40,28 @@
     if(!transientToken)throw Error("Introduz o token técnico no painel Comunicações.");
     return transientToken;
   }
+  // Private in-tab read coalescing. No persistent or public cache. A mutation,
+  // identity change or explicit refresh invalidates every cached response.
+  const readCache=new Map(),READ_TTL=30000;
+  function clearReadCache(){readCache.clear()}
+  for(const event of ["caravela-control-signed-out","caravela-control-authenticated","caravela-control-token-ready","caravela-control-bridge-updated"])
+    window.addEventListener(event,clearReadCache);
   async function api(path,options={}){
+    const method=options.method||"GET";
+    const cacheable=method==="GET"&&!!window.CaravelaControlSession?.authenticated&&
+      (/^native\/(contacts|booking|finance|opportunities|press_plans|booking_reviews|agenda|work_items|archive)$/.test(path)||
+       path==="partnerships"||path==="ops/overview"||path.startsWith("mail/review-tasks?"));
+    if(method!=="GET")clearReadCache();
+    if(!cacheable){try{return await fetchApi(path,options)}finally{if(method!=="GET")clearReadCache()}}
+    const now=Date.now(),prior=readCache.get(path);
+    if(prior&&now-prior.at<READ_TTL)return (await prior.promise).clone();
+    for(const [key,value] of readCache)if(now-value.at>=READ_TTL)readCache.delete(key);
+    if(readCache.size>=24)readCache.delete(readCache.keys().next().value);
+    const entry={at:now,promise:fetchApi(path,options)};
+    readCache.set(path,entry);
+    try{return (await entry.promise).clone()}catch(e){if(readCache.get(path)===entry)readCache.delete(path);throw e}
+  }
+  async function fetchApi(path,options={}){
     const authenticated=!!window.CaravelaControlSession?.authenticated;
     const headers=authenticated
       ? {...options.headers,"X-Caravela-Request":"1"}
@@ -48,7 +69,7 @@
     const response=await fetch("/api/control/"+path,{
       ...options,cache:"no-store",credentials:"same-origin",redirect:"error",headers
     });
-    if(response.status===401){transientToken="";throw Error("Token administrativo inválido. Introduz novamente.");}
+    if(response.status===401){clearReadCache();transientToken="";throw Error("Token administrativo inválido. Introduz novamente.");}
     if(response.status===503)throw Error("A migração do cofre ainda não foi aplicada ao D1 Preview.");
     if(!response.ok){
       const detail=await response.json().catch(()=>({}));
@@ -63,6 +84,8 @@
   window.CaravelaControlRead={request(path){
     if(path!=="ops/overview")throw Error("Vista não autorizada.");
     return api(path);
+  },invalidate:clearReadCache,refresh(){
+    return api("ops/refresh",{method:"POST",headers:{"X-Caravela-Request":"1"}});
   }};
   // Native contacts/booking use the same in-memory, authenticated Preview transport.
   // They cannot access arbitrary API routes or expose credentials to the UI.

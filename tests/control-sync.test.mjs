@@ -140,3 +140,21 @@ test("absent review-task migration does not interrupt existing read-only Cron sy
  assert.equal(result.review_tasks.reason,"migration_required");
  assert.equal(db.prepare("SELECT COUNT(*) n FROM control_mail_signals").get().n,1);
 });
+
+test("cron wakes are cheap after recent success; manual scan and older cron still run",async()=>{
+ const first=await (await request(CRON)).json();assert.equal(first.ok,true);
+ const previous=calls.length;
+ const skipped=await (await request(CRON)).json();assert.equal(skipped.skipped,true);assert.equal(skipped.read_only,true);assert.equal(calls.length,previous);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM control_sync_runs").get().n,1);
+ const manual=await (await request()).json();assert.equal(manual.ok,true);assert.ok(calls.length>previous);
+ db.prepare("UPDATE control_sync_runs SET completed_ms=completed_ms-1800000,started_ms=started_ms-1800000").run();
+ const again=await (await request(CRON)).json();assert.equal(again.skipped,undefined);assert.equal(again.ok,true);
+});
+test("global refresh requires manager/admin, same-origin intent and shares a cooldown",async()=>{
+ const call=(token,origin=BASE,header="1",method="POST")=>{const req=new Request(BASE+"/api/control/ops/refresh",{method,headers:{Authorization:"Bearer "+token,Origin:origin,"X-Caravela-Request":header}});return handleControl(req,env,new URL(req.url),reader)};
+ assert.equal((await call(CRON)).status,401);
+ assert.equal((await call(ADMIN,BASE,"")).status,403);
+ assert.equal((await call(ADMIN,BASE,"1","GET")).status,405);
+ const first=await (await call(ADMIN)).json();assert.equal(first.ok,true);assert.equal(first.zoho.status,"complete");assert.equal(first.sheets.status,"failed");assert.equal(first.partial,true);
+ const before=calls.length;const next=await (await call(ADMIN)).json();assert.equal(next.throttled,true);assert.equal(calls.length,before);
+});

@@ -161,3 +161,17 @@ test("global refresh requires manager/admin, same-origin intent and shares a coo
  const sheets=await (await call(ADMIN,BASE,"1","POST","sheets")).json();assert.equal(sheets.status,"failed");
  const before=calls.length;const next=await (await call(ADMIN)).json();assert.equal(next.status,"throttled");assert.equal(calls.length,before);
 });
+
+test("verified drained analysis skips idle scans, rechecks new indexed mail and expires",async()=>{
+ db.exec(readFileSync(new URL("../migrations/0005_control_mail_signals.sql",import.meta.url),"utf8"));
+ db.exec(readFileSync(new URL("../migrations/0006_control_review_tasks.sql",import.meta.url),"utf8"));
+ env.CONTROL_MAIL_ANALYSIS_ENABLED="true";
+ const a=await (await request()).json();assert.equal(a.analysis.new_signals,1);
+ const b=await (await request()).json();assert.equal(b.analysis.reason,"verified_empty_queue");assert.equal(b.review_tasks.created,0);
+ db.prepare("INSERT INTO control_mail_headers(mailbox,folder_kind,message_id,folder_id,from_email,to_json,received_ms,thread_id,first_seen_ms) VALUES(?,?,?,?,?,?,?,?,?)").run("booking@caravelaamarela.com","incoming","201","11","venue@example.test","[]",Date.now(),"301",Date.now());
+ const c=await (await request()).json();assert.equal(c.analysis.new_signals,1);assert.equal(c.review_tasks.created,1);
+ const key="mail_analysis_drained_v1",row=db.prepare("SELECT value FROM control_state WHERE key=?").get(key),old=JSON.parse(row.value);
+ db.prepare("UPDATE control_state SET value=? WHERE key=?").run(JSON.stringify({...old,verified_ms:Date.now()-7*3600000}),key);
+ const d=await (await request()).json();assert.notEqual(d.analysis.reason,"verified_empty_queue");assert.equal(d.analysis.new_signals,0);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM control_mail_signals").get().n,2);
+});

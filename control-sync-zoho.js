@@ -130,14 +130,27 @@ export async function syncZohoMail(request,env,url,zohoReader,{trigger="manual"}
     // Avoid a second full mailbox COUNT just to calculate insert deltas.
     newRows=inserts.length?writes.slice(0,inserts.length).reduce((sum,r)=>sum+Number(r.meta?.changes??r.changes??0),0):0;
     await db.prepare("UPDATE control_sync_runs SET new_records=? WHERE id=?").bind(newRows,id).run();
+    // A verified, drained queue can be reused only while the mailbox count
+    // remains unchanged. Reconcile from scratch at least every six hours;
+    // new mail, incomplete batches or failures always keep processing active.
+    const analysisLimit=6,reviewLimit=80,checkpointKey="mail_analysis_drained_v1";
+    let drained=false;
+    if(env.CONTROL_MAIL_ANALYSIS_ENABLED==="true"&&newRows===0){
+      try{
+        const checkpoint=await db.prepare("SELECT value FROM control_state WHERE key=?").bind(checkpointKey).first();
+        const saved=JSON.parse(checkpoint?.value||"null");
+        drained=!!saved&&saved.total===(current?.n||0)&&now-saved.verified_ms>=0&&now-saved.verified_ms<6*3600000;
+      }catch{}
+    }
     // Optional, bounded body reads. The raw email exists only in memory.
     // A metadata sync remains successful even when content analysis is not configured.
     let analysis={enabled:false,reason:"feature_disabled",examined:0,new_signals:0,failures:0};
-    if(env.CONTROL_MAIL_ANALYSIS_ENABLED==="true"){
+    if(drained)analysis={enabled:true,reason:"verified_empty_queue",examined:0,new_signals:0,failures:0,read_only:true};
+    else if(env.CONTROL_MAIL_ANALYSIS_ENABLED==="true"){
       try{
         analysis=await interpretIndexedMessages(db,MAILBOX,async({folderId,messageId})=>
           providerRead(url,"content?"+
-            new URLSearchParams({folderId,messageId}),request,env,zohoReader));
+            new URLSearchParams({folderId,messageId}),request,env,zohoReader),{limit:analysisLimit});
       }catch{
         analysis={enabled:false,reason:"analysis_error",examined:0,new_signals:0,failures:0};
       }
@@ -145,9 +158,16 @@ export async function syncZohoMail(request,env,url,zohoReader,{trigger="manual"}
     // Materialize independent review tasks, including signals from earlier cycles.
     // Failure here never suppresses the successful read-only mail sync.
     let reviewTasks={enabled:false,reason:"analysis_disabled",created:0};
-    if(env.CONTROL_MAIL_ANALYSIS_ENABLED==="true"){
-      try{reviewTasks=await materializeMailReviewTasks(db)}
+    if(drained)reviewTasks={enabled:true,reason:"verified_empty_queue",created:0,read_only_source:true};
+    else if(env.CONTROL_MAIL_ANALYSIS_ENABLED==="true"){
+      try{reviewTasks=await materializeMailReviewTasks(db,{limit:reviewLimit})}
       catch{reviewTasks={enabled:false,reason:"task_storage_error",created:0}}
+    }
+    if(!drained&&analysis.enabled&&analysis.failures===0&&analysis.examined<analysisLimit&&reviewTasks.enabled&&reviewTasks.created<reviewLimit){
+      await db.prepare("INSERT INTO control_state(key,value,changed_ms) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,changed_ms=excluded.changed_ms").bind(checkpointKey,JSON.stringify({total:current?.n||0,verified_ms:now}),now).run().catch(()=>{});
+    }else if(!drained&&env.CONTROL_MAIL_ANALYSIS_ENABLED==="true"){
+      // A stale certificate must not survive a failed/incomplete full scan.
+      await db.prepare("UPDATE control_state SET value='null',changed_ms=? WHERE key=?").bind(now,checkpointKey).run().catch(()=>{});
     }
     await db.prepare("UPDATE control_sync_runs SET meta_json=? WHERE id=?")
       .bind(JSON.stringify({trigger:trigger==="cron"?"cron":"manual",

@@ -84,8 +84,15 @@
   window.CaravelaControlRead={request(path){
     if(path!=="ops/overview")throw Error("Vista não autorizada.");
     return api(path);
-  },invalidate:clearReadCache,refresh(){
-    return api("ops/refresh",{method:"POST",headers:{"X-Caravela-Request":"1"}});
+  },invalidate:clearReadCache,async refresh(){
+    const providers=["zoho","sheets"];
+    const results=await Promise.allSettled(providers.map(async provider=>{
+      const response=await api("ops/refresh?source="+provider,{method:"POST",headers:{"X-Caravela-Request":"1"}});
+      const data=await response.json();if(!data.ok||data.provider!==provider)throw Error("invalid response");
+      return data;
+    }));
+    const [zoho,sheets]=results.map((r,i)=>r.status==="fulfilled"?r.value:{provider:providers[i],status:"failed"});
+    return {ok:true,zoho,sheets,throttled:zoho.status==="throttled"&&sheets.status==="throttled",partial:zoho.status!=="complete"||sheets.status!=="complete"};
   }};
   // Native contacts/booking use the same in-memory, authenticated Preview transport.
   // They cannot access arbitrary API routes or expose credentials to the UI.

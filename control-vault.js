@@ -204,19 +204,24 @@ export async function handleControl(request,env,url,zohoReader) {
       if(request.method!=="POST")return reject("method_not_allowed",405);
       if(request.headers.get("X-Caravela-Request")!=="1"||request.headers.get("Origin")!==url.origin)
         return reject("invalid_origin",403);
-      // One shared cooldown across both users/tabs; source-level locks still protect cron.
+      const provider=url.searchParams.get("source");
+      if(!["zoho","sheets"].includes(provider))return reject("invalid_source",400);
+      // Separate source requests stay within the D1 Free per-invocation budget.
+      // Shared across both users and tabs, plus existing source-level locks.
       const now=Date.now(),id=crypto.randomUUID();
-      const lock=await db.prepare("INSERT INTO control_state(key,value,changed_ms) VALUES('manual_refresh_gate',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,changed_ms=excluded.changed_ms WHERE control_state.changed_ms<=? RETURNING value").bind(id,now,now-120000).first();
-      if(lock?.value!==id)return respond({ok:true,throttled:true,retry_after_seconds:120});
-      const delegated=new Request(request,{headers:{Authorization:"Bearer "+env.ZOHO_ADMIN_TOKEN,Origin:url.origin}});
-      const results=await Promise.allSettled([
-        syncZohoMail(delegated,env,url,zohoReader,{trigger:"manual"}),
-        syncGoogleSheets(env,{trigger:"manual"})
-      ]);
-      const a=results[0],b=results[1];
-      const zoho=a.status==="fulfilled"&&a.value.ok?{status:"complete",new_records:a.value.new_records||0,analysis:a.value.analysis?.enabled===true,analysis_failures:a.value.analysis?.failures||0}:{status:a.status==="fulfilled"&&a.value.error==="sync_in_progress"?"running":"failed"};
-      const sheets=b.status==="fulfilled"&&b.value.ok?{status:"complete",new_records:b.value.new_records||0,pending:b.value.bridge?.pending??null,review:b.value.bridge?.review??null,conflicts:b.value.bridge?.conflicts??null}:{status:b.status==="rejected"&&b.reason?.message==="sheets_sync_in_progress"?"running":"failed"};
-      return respond({ok:true,zoho,sheets,partial:zoho.status!=="complete"||sheets.status!=="complete"});
+      const lock=await db.prepare("INSERT INTO control_state(key,value,changed_ms) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,changed_ms=excluded.changed_ms WHERE control_state.changed_ms<=? RETURNING value").bind("manual_refresh_gate:"+provider,id,now,now-120000).first();
+      if(lock?.value!==id)return respond({ok:true,provider,status:"throttled",retry_after_seconds:120});
+      if(provider==="zoho"){
+        const delegated=new Request(request,{headers:{Authorization:"Bearer "+env.ZOHO_ADMIN_TOKEN,Origin:url.origin}});
+        try{
+          const a=await syncZohoMail(delegated,env,url,zohoReader,{trigger:"manual"});
+          return respond({ok:true,provider,status:a.ok?"complete":a.error==="sync_in_progress"?"running":"failed",...(a.ok?{new_records:a.new_records||0,analysis:a.analysis?.enabled===true,analysis_failures:a.analysis?.failures||0}:{})});
+        }catch{return respond({ok:true,provider,status:"failed"})}
+      }
+      try{
+        const b=await syncGoogleSheets(env,{trigger:"manual"});
+        return respond({ok:true,provider,status:b.ok?"complete":"failed",...(b.ok?{new_records:b.new_records||0,pending:b.bridge?.pending??null,review:b.bridge?.review??null,conflicts:b.bridge?.conflicts??null}:{})});
+      }catch(e){return respond({ok:true,provider,status:e?.message==="sheets_sync_in_progress"?"running":"failed"})}
     }
     if(route==="sheets/sync"){
       if(request.method!=="POST")return reject("method_not_allowed",405);

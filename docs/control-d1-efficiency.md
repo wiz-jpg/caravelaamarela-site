@@ -4,3 +4,5 @@ The existing scheduler may continue to wake every 10 minutes; the Pages server s
 
 ## Verification
 Compare Cloudflare D1 rows read per UTC day and Query Insights for the Preview database before/after; do not claim a specific saving without actual metrics. Verify Zoho and Sheets last-success timestamps, manual refresh partial status and pending imports. If the limit is still approached, inspect the most expensive SQL with EXPLAIN QUERY PLAN and apply targeted indexes/migrations, not blanket indexes. Confirm that daily R2 backup remains verified. No paid plan enabled.
+
+Manual refresh uses separate provider requests, avoiding the combined D1 per-invocation query ceiling. Each source shares its own cooldown across devices. The Zoho sync now uses D1 batch write metadata for inserted row counts and performs only one total mailbox count. No backfill window or source data is discarded.

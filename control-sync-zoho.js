@@ -121,12 +121,14 @@ export async function syncZohoMail(request,env,url,zohoReader,{trigger="manual"}
         .bind(kind,folderId,Math.min(1000000,next),Date.now()));
     }
     // Observations are append-only; duplicate message IDs are ignored on repeat scans.
-    const previous=await db.prepare("SELECT COUNT(*) AS n FROM control_mail_headers").first();
-    await db.batch([...insertBlocks(db,rows),...updates,
+    const inserts=insertBlocks(db,rows);
+    const writes=await db.batch([...inserts,...updates,
       db.prepare("INSERT INTO control_sync_runs(id,provider,started_ms,completed_ms,status,new_records,examined_records,reason,meta_json) VALUES(?,'zoho',?,?,'complete',0,?,'',?)")
         .bind(id,now,Date.now(),scanned,JSON.stringify({trigger:trigger==="cron"?"cron":"manual"}))]);
     const current=await db.prepare("SELECT COUNT(*) AS n FROM control_mail_headers").first();
-    newRows=(current?.n||0)-(previous?.n||0);
+    // D1 batch returns one result per statement, with the exact changes count.
+    // Avoid a second full mailbox COUNT just to calculate insert deltas.
+    newRows=inserts.length?writes.slice(0,inserts.length).reduce((sum,r)=>sum+Number(r.meta?.changes??r.changes??0),0):0;
     await db.prepare("UPDATE control_sync_runs SET new_records=? WHERE id=?").bind(newRows,id).run();
     // Optional, bounded body reads. The raw email exists only in memory.
     // A metadata sync remains successful even when content analysis is not configured.

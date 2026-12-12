@@ -33,13 +33,13 @@ async function manualRefresh(){
  if(refreshing||!window.CaravelaControlSession?.authenticated)return;
  const gen=epoch;refreshing=true;refreshButton.disabled=true;refreshResult.textContent="A verificar email e novos registos…";
  try{
-  const response=await window.CaravelaControlRead.refresh(),d=await response.json();
+  const d=await window.CaravelaControlRead.refresh();
   if(gen!==epoch)return;
-  if(!response.ok||!d.ok)throw Error();
+  if(!d.ok)throw Error();
   if(d.throttled)refreshResult.textContent="Já foi pedida uma atualização há menos de dois minutos. A consultar os dados existentes.";
   else{
    const a=d.zoho,b=d.sheets;
-   const desc=(r,label)=>label+": "+(r?.status==="complete"?r.new_records+" novos registos":r?.status==="running"?"sincronização em curso":"falhou");
+   const desc=(r,label)=>label+": "+(r?.status==="complete"?r.new_records+" novos registos":r?.status==="running"?"sincronização em curso":r?.status==="throttled"?"pedido recente; aguardar":"falhou");
    refreshResult.textContent=desc(a,"Email")+" · "+desc(b,"Ponte")+(b?.pending!=null?" · "+b.pending+" em fila":"")+(b?.review||b?.conflicts?" · "+((b.review||0)+(b.conflicts||0))+" a validar":"")+(a?.status==="complete"&&(!a.analysis||a.analysis_failures)?" · análise local incompleta":"")+(d.partial?" · atualização parcial; próxima execução automática mantém-se.":". A interpretação contextual ChatGPT segue o agendamento próprio.");
   }
   window.CaravelaControlRead.invalidate();lastLoaded=0;

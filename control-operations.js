@@ -123,7 +123,7 @@ export async function operationalOverview(env,{showDetails=false,now=Date.now()}
   };
   const statuses=[zoho,sheets].map(run=>({
     ...run,configured:settings[run.provider],
-    freshness:freshness(run,now,run.provider==="zoho"?25*60000:90*60000,settings[run.provider])
+    freshness:freshness(run,now,run.provider==="zoho"?65*60000:90*60000,settings[run.provider])
   }));
   const latest=source?JSON.parse(source.raw_json):null;
   const actions=latest?.sheets?.find(sheet=>

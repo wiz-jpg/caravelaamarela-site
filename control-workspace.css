@@ -118,3 +118,6 @@
 @media(min-width:1000px){#control-app .cc-overview-areas{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
 #control-app .cc-work-filters input[type=search]{min-height:44px;min-width:170px;flex:1;padding:8px 12px;border:1px solid #53627a;border-radius:10px;background:#1c2330;color:#e3eaf5;font-size:16px}
+
+#control-app .cc-work-top .cc-work-row-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+#control-app .cc-work-top .cc-work-row-actions button{white-space:normal}

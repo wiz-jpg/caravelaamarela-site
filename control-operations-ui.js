@@ -71,7 +71,7 @@
   function render(data){
     const health=data.sync?.find(x=>x.provider==="zoho");
     const analysis=data.mail_intelligence||{};
-    const time=Date.now(),isRecent=ms=>Number(ms)>0&&time-ms<=25*60000&&time-ms>=-60000;
+    const time=Date.now(),isRecent=ms=>Number(ms)>0&&time-ms<=65*60000&&time-ms>=-60000;
     const running=health&&isRecent(health.last_automatic_success_ms);
     const interpreting=analysis.enabled&&analysis.schema_ready&&
       health&&isRecent(health.last_automatic_analysis_success_ms);
@@ -213,10 +213,10 @@
   }
   $("cc-ops-refresh").onclick=()=>load(true);
   window.addEventListener("caravela-control-view-opened",event=>{
-    if(["sources","dashboard"].includes(event.detail?.view))load(true);
+    if(event.detail?.view==="sources")load();
   });
-  window.addEventListener("caravela-control-token-ready",()=>load(true));
-  window.addEventListener("caravela-control-authenticated",()=>load(true));
+  window.addEventListener("caravela-control-token-ready",()=>{if(!target.hidden)load()});
+  window.addEventListener("caravela-control-authenticated",()=>{if(!target.hidden)load()});
   window.addEventListener("caravela-control-signed-out",()=>{
     loadedAt=0;$("cc-ops-health").replaceChildren();
     $("cc-ops-tasks").replaceChildren();
@@ -224,13 +224,10 @@
     if($("cc-home-zoho-status"))$("cc-home-zoho-status").textContent="Sessão terminada";
     if($("cc-home-zoho-analysis"))$("cc-home-zoho-analysis").textContent="Análise: por verificar";
   });
-  // Reload current server snapshot while the user is actively viewing the page.
+  // No polling. The daily workspace owns its health display; only load this
+  // detailed panel when opened, explicitly refreshed or brought back into view.
   document.addEventListener("visibilitychange",()=>{
-    if(!document.hidden&&(!target.hidden||!dashboard?.hidden))load();
+    if(!document.hidden&&!target.hidden)load();
   });
-  // This is a read of server state, not a synchronization request. The cron
-  // operates regardless of the browser. Refresh visible priorities only.
-  setInterval(()=>{
-    if(!document.hidden&&window.CaravelaControlSession?.authenticated&&(!target.hidden||!dashboard?.hidden))load();
-  },120000);
+  window.addEventListener("caravela-control-manual-refresh",()=>{if(!target.hidden)load(true)});
 })();

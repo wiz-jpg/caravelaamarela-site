@@ -303,7 +303,7 @@ test("empty drafts and static opportunity source catalogs are collapsed by defau
   "control-booking-board-ui.js","control-home-focus-ui.js",
   "control-auto-review-ui.js",
   "control-opportunities-ui.js","control-vault-ui.js"
- ])assert.match(html,new RegExp(asset.replaceAll(".","\\.")+"\\?v="+(asset==="control-home-focus-ui.js"?"20261211work2":asset==="control-booking-board-ui.js"?"20261211practical2":asset==="control-opportunities-ui.js"?"20261211overview2":asset==="control-vault-ui.js"?"20261211work1":"20261017workflow3")));
+ ])assert.match(html,new RegExp(asset.replaceAll(".","\\.")+"\\?v="+(asset==="control-home-focus-ui.js"?"20261211work2":asset==="control-booking-board-ui.js"?"20261211practical2":asset==="control-opportunities-ui.js"?"20261211overview2":asset==="control-vault-ui.js"?"20261212efficiency1":"20261017workflow3")));
 });
 test("live festival radar displays provider readiness and supports PT, ES, FR",()=>{
  const ui=get("control-booking-board-ui.js"),transport=get("control-vault-ui.js"),

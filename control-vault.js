@@ -153,7 +153,7 @@ export async function handleControl(request,env,url,zohoReader) {
   const nativeExportRoute=route==="native/export";
   const nativeRoute=route==="native/contacts"||route==="native/booking"||route==="native/finance"||route==="native/opportunities"||route==="native/press_plans"||route==="native/booking_reviews"||route==="native/agenda"||route==="native/work_items";
   const limitedReads=new Set(["ops/overview"]);
-  const syncRoutes=new Set(["zoho/sync","sheets/sync"]);
+  const syncRoutes=new Set(["zoho/sync","sheets/sync","ops/refresh"]);
   const partnershipRoute=route==="partnerships"&&
     (request.method==="GET"||request.method==="POST"||request.method==="PATCH");
   if(!hasAdmin&&!cron&&!limitedReads.has(route)&&
@@ -199,6 +199,30 @@ export async function handleControl(request,env,url,zohoReader) {
       return respond(data);
     }
     if(route==="partnerships")return handlePartnerships(request,env,url,hasManager);
+    if(route==="ops/refresh"){
+      if(!hasManager)return reject("forbidden",403);
+      if(request.method!=="POST")return reject("method_not_allowed",405);
+      if(request.headers.get("X-Caravela-Request")!=="1"||request.headers.get("Origin")!==url.origin)
+        return reject("invalid_origin",403);
+      const provider=url.searchParams.get("source");
+      if(!["zoho","sheets"].includes(provider))return reject("invalid_source",400);
+      // Separate source requests stay within the D1 Free per-invocation budget.
+      // Shared across both users and tabs, plus existing source-level locks.
+      const now=Date.now(),id=crypto.randomUUID();
+      const lock=await db.prepare("INSERT INTO control_state(key,value,changed_ms) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,changed_ms=excluded.changed_ms WHERE control_state.changed_ms<=? RETURNING value").bind("manual_refresh_gate:"+provider,id,now,now-120000).first();
+      if(lock?.value!==id)return respond({ok:true,provider,status:"throttled",retry_after_seconds:120});
+      if(provider==="zoho"){
+        const delegated=new Request(request,{headers:{Authorization:"Bearer "+env.ZOHO_ADMIN_TOKEN,Origin:url.origin}});
+        try{
+          const a=await syncZohoMail(delegated,env,url,zohoReader,{trigger:"manual"});
+          return respond({ok:true,provider,status:a.ok?"complete":a.error==="sync_in_progress"?"running":"failed",...(a.ok?{new_records:a.new_records||0,analysis:a.analysis?.enabled===true,analysis_failures:a.analysis?.failures||0}:{})});
+        }catch{return respond({ok:true,provider,status:"failed"})}
+      }
+      try{
+        const b=await syncGoogleSheets(env,{trigger:"manual"});
+        return respond({ok:true,provider,status:b.ok?"complete":"failed",...(b.ok?{new_records:b.new_records||0,pending:b.bridge?.pending??null,review:b.bridge?.review??null,conflicts:b.bridge?.conflicts??null}:{})});
+      }catch(e){return respond({ok:true,provider,status:e?.message==="sheets_sync_in_progress"?"running":"failed"})}
+    }
     if(route==="sheets/sync"){
       if(request.method!=="POST")return reject("method_not_allowed",405);
       if(!env.CONTROL_GOOGLE_SERVICE_ACCOUNT_JSON||

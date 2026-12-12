@@ -480,7 +480,11 @@ export async function handleNative(request,env,url,route,{canRead=false,canWrite
     try{
       const rows=await listAll(env.ZOHO_DB,kind);
       if(kind==="work_items"&&rows.some(x=>x.source_ref.startsWith("mail:"))){
-        const messages=await env.ZOHO_DB.prepare("SELECT message_id,revision,status FROM control_review_tasks WHERE mailbox=? AND folder_kind='incoming'").bind("booking@caravelaamarela.com").all();
+        const ids=[...new Set(rows.filter(x=>x.source_ref.startsWith("mail:")).map(x=>x.source_ref.slice(5)))];
+        // Normal agency workloads link only a few tasks; read those primary
+        // keys rather than scanning the entire historical review queue.
+        const exact=ids.length<=90;
+        const messages=await env.ZOHO_DB.prepare("SELECT message_id,revision,status FROM control_review_tasks WHERE mailbox=? AND folder_kind='incoming'"+(exact?" AND message_id IN ("+ids.map(()=>"?").join(",")+")":"")).bind("booking@caravelaamarela.com",...(exact?ids:[])).all();
         const index=new Map((messages.results||[]).map(x=>[x.message_id,x]));
         for(const row of rows)if(row.source_ref.startsWith("mail:")){
           const source=index.get(row.source_ref.slice(5));

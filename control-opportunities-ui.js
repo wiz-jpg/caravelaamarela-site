@@ -101,7 +101,7 @@
    const acts=mk("div",undefined,"cc-radar-actions");
    acts.append(externalLink(row.source_url,"Consultar fonte"));
    const button=mk("button","Editar acompanhamento","cc-neutral");button.type="button";
-   button.onclick=()=>edit(row);acts.append(button);card.append(acts);
+   button.textContent="Info";button.onclick=()=>window.CaravelaFriendly?window.CaravelaFriendly.open("opportunities",row,{edit:()=>edit(row)}):edit(row);acts.append(button);card.append(acts);
    (active(row)?trackedList:inactiveList).append(card);
   }
   if(!trackedList.children.length)trackedList.append(mk("p","Sem oportunidades ativas neste filtro.","cc-lead"));
@@ -177,6 +177,7 @@
    rows=data.records||[];ready=true;render();
   }catch(e){status.textContent="Não foi possível consultar candidaturas: "+e.message}
  }
+ window.addEventListener("caravela-friendly-edit-opportunity",e=>{if(e.detail?.record?.id)edit(e.detail.record)});
  query.oninput=render;create.onclick=()=>edit();reload.onclick=()=>void load();
  window.addEventListener("caravela-control-view-opened",e=>{if(e.detail?.view==="opportunities")void load()});
  window.addEventListener("caravela-control-token-ready",()=>void load());

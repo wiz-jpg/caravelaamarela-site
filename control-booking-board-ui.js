@@ -20,7 +20,7 @@
  const refresh=el("button","Recarregar dados","cc-neutral");refresh.type="button";
  refresh.hidden=true;
  const modeBar=el("div",undefined,"cc-phase-tabs");modeBar.setAttribute("role","group");modeBar.setAttribute("aria-label","Fase do booking");
- const modes=[["ongoing","Em curso"],["contact","Sítios a contactar"],["confirmed","Confirmados"],["campaigns","Campanhas"],["planning","Planeamento e histórico"],["search","Pesquisar festivais"]];
+ const modes=[["contact","Por contactar"],["followup","Follow-up"],["waiting","A aguardar resposta"],["ongoing","Em negociação"],["confirmed","Confirmados"],["campaigns","Campanhas"],["planning","Histórico"],["search","Pesquisar festivais"]];
  let mode="ongoing";
  const modeButtons=new Map();
  for(const [key,label] of modes){const button=el("button",label,"cc-neutral");button.type="button";
@@ -30,7 +30,7 @@
  for(const [key,label] of [["all","Todos"],["festival","Festivais"],["venue","Salas"],["other","Outros"]]){const opt=el("option",label);opt.value=key;typeFilter.append(opt)}
  typeLabel.append(typeFilter);
  const searchRow=el("div",undefined,"cc-phase-search");searchRow.append(query,typeLabel);
- const create=el("button","+ Oportunidade","cc-primary");create.type="button";
+ const create=el("button","+ Proposta","cc-primary");create.type="button";
  const body=el("div",undefined,"cc-booking-board-body"),status=el("p","","cc-lead");
  const publishedInfo=el("details",undefined,"cc-booking-public-source");
  const radar=el("section",undefined,"cc-booking-fit-radar");
@@ -39,7 +39,7 @@
  head.append(intro,controls);section.append(head,status,publishedInfo,body,radar);
  head.after(modeBar,searchRow);
  view.querySelector(".cc-panel-head")?.after(section);
- let allBookings=[],allContacts=[],allActions=[],allReviews=[],published=[],loaded=false,busy=false,failed="",archiveReady=false;
+ let allBookings=[],allContacts=[],allActions=[],allReviews=[],allWorkItems=[],published=[],loaded=false,busy=false,failed="",archiveReady=false,workLoaded=false;
  let publicAgendaStatus="A confirmar leitura da agenda pública…";
  let externalResults=[],remoteSearchStatus="Pesquisa externa ainda não executada.",searching=false;
  let radarArtist="WILDCHAINS",radarTerritory="PT",externalKey="";
@@ -64,6 +64,10 @@
   if(!n.length)return false;
   return n.some(x=>artist.value==="wildchains"?x==="WILDCHAINS":x==="Devil of a Woman");
  }
+ function effective(r){
+  const task=allWorkItems.find(w=>w.source_ref==="booking:"+r.id&&w.source_version===r.revision);
+  return {due:task?task.due_date:r.due_date,step:task?task.next_step:r.next_step,waiting:task?.status==="waiting",finished:["done","cancelled"].includes(task?.status)};
+ }
  function rowCard(item,key){
   const r=item.record,c=item.contact;
   const card=el("article",undefined,"cc-board-item "+(r?"cc-board-real":"cc-board-candidate")+
@@ -75,6 +79,7 @@
   const event=r?.subject||"",location=item.locality||"Local por confirmar";
   if(event)card.append(el("small",event));
   if(item.locality)card.append(el("small",location));
+  if(r)card.dataset.bookingStage=r.stage;
   if(r)card.append(el("span",({research:"Por avaliar",draft:"Em preparação",contact_reported:"Envio por validar",sent_verified:"À espera de resposta",reply_reported:"Resposta por validar",negotiating:"Em negociação",confirmed:"Confirmado",declined:"Recusado",paused:"Em pausa",closed:"Encerrado"})[r.stage]||r.stage,"cc-record-state"));
   if(item.provisional||item.source_key&&!item.reviewed)
    card.append(el("span","Por validar","cc-board-inferred"));
@@ -89,12 +94,14 @@
   if(r){
    const date=r.event_date||"";
    if(date)card.append(el("small",(item.past&&key==="confirmed"?"Já realizado: ":"Concerto: ")+date+(r.event_end_date&&r.event_end_date!==date?" a "+r.event_end_date:"")));
-   if(["ongoing","planning","suggestions"].includes(key)&&r.next_step)
-    card.append(el("p",r.next_step,"cc-board-action-label"));
-   if(r.due_date&&["ongoing","planning","suggestions"].includes(key))
-    card.append(el("small","Próximo passo: "+r.due_date));
-   const b=el("button","Abrir oportunidade","cc-neutral");b.type="button";
-   b.onclick=()=>emit("caravela-board-open-booking",{record:r});card.append(b);
+   const action=effective(r);
+   if(["ongoing","planning","suggestions"].includes(key)&&action.step&&!action.finished)
+    card.append(el("p","Próximo passo: "+action.step,"cc-board-action-label"));
+   if(action.finished)card.append(el("small","Última ação tratada · negociação mantém o seu estado."));
+   else if(action.due&&["ongoing","planning","suggestions"].includes(key))
+    card.append(el("small","Acompanhar em: "+action.due));
+   const b=el("button","Info","cc-neutral");b.type="button";
+   b.onclick=()=>window.CaravelaFriendly?window.CaravelaFriendly.open("booking",r,{edit:()=>emit("caravela-board-open-booking",{record:r})}):emit("caravela-board-open-booking",{record:r});card.append(b);
   }else{
    if(item.archive){
     card.append(el("small","Estado registado em AÇÕES: "+(item.archive.status||"desconhecido")));
@@ -263,7 +270,7 @@
     if(fold)section.addEventListener("toggle",()=>{if(section.open)draw()});
     else draw();
   }
-  if(mode==="ongoing"){
+  if(["ongoing","waiting","followup"].includes(mode)){
     // Native records are genuine work, including motoclubes and uncategorized
     // events. Historical leads remain separately available for verification.
     const real=[];
@@ -272,10 +279,16 @@
     }
     if(matchesType("other"))real.push(...other.filter(item=>item.record&&realStages.has(item.record.stage)).map(item=>({item,key:"ongoing"})));
     const distinct=[...new Map(real.map(x=>[x.item.record.id,x])).values()].sort(nativeOrder).map(x=>({...x,key:"ongoing"}));
-    showRows(body,"Em negociação · resposta recebida",distinct.filter(x=>["reply_reported","negotiating"].includes(x.item.record.stage)));
-    showRows(body,"Contactado · a aguardar",distinct.filter(x=>["contact_reported","sent_verified"].includes(x.item.record.stage)));
-    showRows(body,"Por contactar · em preparação",distinct.filter(x=>["draft","research"].includes(x.item.record.stage)),{fold:true});
-    for(const [kind,label,group] of allGroups)if(matchesType(kind))showRows(body,label+" · seguimentos do histórico",itemsIn(group,["ongoing"]).filter(x=>!x.item.record),{fold:true});
+    const stamp=today(),due=x=>{const a=effective(x.item.record);return !a.finished&&!!a.due&&a.due<=stamp};
+    const sent=x=>["contact_reported","sent_verified"].includes(x.item.record.stage);
+    const negotiation=x=>["reply_reported","negotiating"].includes(x.item.record.stage);
+    if(mode==="ongoing")showRows(body,"Negociações em curso",distinct.filter(negotiation));
+    if(mode==="waiting")showRows(body,"A aguardar resposta",distinct.filter(x=>{const a=effective(x.item.record);return (sent(x)||a.waiting)&&!due(x)&&!a.finished}));
+    if(mode==="followup"){
+      showRows(body,"Contactos a acompanhar agora",distinct.filter(x=>(sent(x)||negotiation(x))&&due(x)));
+      showRows(body,"Contactos sem data de seguimento",distinct.filter(x=>sent(x)&&!effective(x.item.record).due&&!effective(x.item.record).finished),{fold:true});
+      for(const [kind,label,group] of allGroups)if(matchesType(kind))showRows(body,label+" · histórico a rever",itemsIn(group,["ongoing"]).filter(x=>!x.item.record),{fold:true});
+    }
   }
   if(mode==="contact"){
     showRows(body,"Sítios com propostas por preparar",allBookings.filter(r=>["draft","research"].includes(r.stage)&&(r.booking_year||r.event_date?.slice(0,4))===String(year)).map(record=>({item:{record,artists:api.artists(record.artist),type:record.booking_category,locality:"",past:false},key:"ongoing"})).filter(x=>matchesType(x.item.record.booking_category==="unknown"?"other":x.item.record.booking_category)));
@@ -455,10 +468,11 @@
   const t=window.CaravelaNativeTransport;if(!t){failed="Inicia sessão para consultar o Booking.";render();return}
   if(busy)return;busy=true;status.textContent="A sincronizar dados operacionais…";
   try{
-   const [b,c,a,v,agenda]=await Promise.all([
+   const [b,c,a,v,agenda,w]=await Promise.all([
     t.request("booking","GET"),t.request("contacts","GET"),t.request("archive","GET"),
     t.request("booking_reviews","GET"),
-    fetch("/assets/data/agenda.json",{cache:"no-store"}).catch(()=>null)
+    fetch("/assets/data/agenda.json",{cache:"no-store"}).catch(()=>null),
+    t.request("work_items","GET").catch(()=>null)
    ]);
    if(!b.ok||!c.ok||!v.ok)throw Error("Sem acesso aos registos operacionais.");
    const [bookings,contacts]=await Promise.all([b.json(),c.json()]);
@@ -469,6 +483,7 @@
    for(const row of contacts.records||[])byId.set(row.id,{...byId.get(row.id),...row});
    allBookings=bookings.records||[];allContacts=[...byId.values()];allActions=archiveActions;
    const reviews=await v.json();allReviews=reviews.records||[];
+   workLoaded=false;allWorkItems=[];if(w?.ok){const tasks=await w.json();workLoaded=tasks.ok===true;allWorkItems=tasks.records||[]}
    if(agenda?.ok){
     const data=await agenda.json();
     if(!Array.isArray(data.events))throw Error("agenda_publica_invalida");
@@ -498,8 +513,6 @@
  window.addEventListener("caravela-control-view-opened",e=>{if(e.detail?.view==="booking")void load()});
  window.addEventListener("caravela-control-token-ready",()=>{if(!view.hidden)void load()});
  window.addEventListener("caravela-control-authenticated",()=>{if(!view.hidden)void load()});
- window.addEventListener("caravela-control-booking-updated",()=>void load());
- window.addEventListener("caravela-control-contacts-updated",()=>void load());
- window.addEventListener("caravela-control-contact-action",()=>void load());
- window.addEventListener("caravela-control-signed-out",()=>{allBookings=[];allContacts=[];allActions=[];allReviews=[];published=[];archiveReady=false;loaded=false;render()});
+ for(const ev of ["caravela-control-booking-updated","caravela-control-contacts-updated","caravela-control-contact-action","caravela-control-work-updated","caravela-control-manual-refresh"])window.addEventListener(ev,()=>{if(!view.hidden)void load();else loaded=false});
+ window.addEventListener("caravela-control-signed-out",()=>{allBookings=[];allContacts=[];allActions=[];allReviews=[];allWorkItems=[];workLoaded=false;published=[];archiveReady=false;loaded=false;render()});
 })();

@@ -404,6 +404,7 @@
    if(pendingReload){pendingReload=false;void load()}
   }
  }
+ window.addEventListener("caravela-friendly-edit-press",e=>{if(e.detail?.record?.id){showPress("campaigns");edit(e.detail.record)}});
  newPlan.onclick=()=>edit();
  pressSearch.oninput=()=>directory(pressDirectory,"press",l(pressSearch.value));
  otherSearch.oninput=()=>directory(otherDirectory,"other",l(otherSearch.value));

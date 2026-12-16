@@ -11,7 +11,7 @@
  const header=mk("div",undefined,"cc-drafts-head");
  const intro=mk("div");
  intro.append(mk("h2","Preparar emails"),
-  mk("p","Rascunhos cifrados com histórico de versões. Nenhum email é enviado pela Caravela nesta fase.","cc-lead"));
+  mk("p","Prepara mensagens para a equipa rever. Guardar um rascunho não envia o email.","cc-lead"));
  const newButton=mk("button","+ Novo rascunho","cc-primary");newButton.type="button";
  header.append(intro,newButton);
  const status=mk("p","A aguardar sessão privada.","cc-lead");status.setAttribute("role","status");
@@ -211,12 +211,12 @@
   editor.scrollIntoView({behavior:"smooth",block:"nearest"});
  }
  newButton.onclick=()=>openEditor();
+ window.addEventListener("caravela-friendly-show-drafts",()=>{drawer.open=true;void refresh();drawer.scrollIntoView({block:"start"})});
  find.oninput=render;scope.onchange=render;
  window.addEventListener("caravela-control-view-opened",e=>{
-  if(e.detail?.view==="booking")void refresh();
+  if(e.detail?.view==="booking"&&drawer.open)void refresh();
  });
- window.addEventListener("caravela-control-authenticated",()=>void refresh());
- window.addEventListener("caravela-control-token-ready",()=>void refresh());
+ drawer.addEventListener("toggle",()=>{if(drawer.open&&window.CaravelaControlSession?.authenticated)void refresh()});
  window.addEventListener("caravela-control-signed-out",()=>{
   rows=[];editingDirty=false;editor.hidden=true;editor.replaceChildren();
   status.textContent="Inicia sessão para consultar rascunhos cifrados.";render();

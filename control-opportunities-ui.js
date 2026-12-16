@@ -42,11 +42,11 @@
  sources.append(mk("summary","Fontes oficiais para investigar · "+official.length+" referências"));
  const sourceList=mk("div",undefined,"cc-radar-grid");sources.append(sourceList);
  const tracked=mk("section",undefined,"cc-radar-tracked");
- tracked.append(mk("h3","Atualmente abertas · com verificação recente"));
+ tracked.append(mk("h3","Oportunidades a acompanhar"));
  const status=mk("p","","cc-lead");status.setAttribute("role","status");
  const trackedList=mk("div",undefined,"cc-radar-grid");tracked.append(status,trackedList);
  const inactive=mk("details",undefined,"cc-radar-tracked cc-board-secondary");
- inactive.append(mk("summary","Outras oportunidades · por confirmar ou encerradas"));
+ inactive.append(mk("summary","Histórico · expiradas, encerradas e decisões finais"));
  const inactiveStatus=mk("p","As fontes oficiais abaixo são para consulta, não candidaturas comprovadamente abertas.","cc-lead");
  const inactiveList=mk("div",undefined,"cc-radar-grid");
  inactive.append(inactiveStatus,inactiveList);
@@ -83,8 +83,9 @@
    return live(a)-live(b)||(a.review_date||a.deadline||"9999").localeCompare(b.review_date||b.deadline||"9999")||
      a.title.localeCompare(b.title,"pt-PT")
   });
-  const openRecords=sorted.filter(x=>window.CaravelaOpportunityCheck?.open(x,
-    new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Lisbon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())));
+  const stamp=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Lisbon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  const active=x=>window.CaravelaWorkModel?.activeOpportunity(x,stamp)??!["closed","declined","awarded"].includes(x.status);
+  const openRecords=sorted.filter(x=>window.CaravelaOpportunityCheck?.open(x,stamp));
   for(const row of sorted){
    const isOpen=openRecords.includes(row);
    const card=mk("article",undefined,"cc-radar-item cc-radar-saved");
@@ -95,17 +96,17 @@
    if(row.review_date)card.append(mk("small","Rever: "+row.review_date));
    if(row.verified_on)card.append(mk("small","Fonte consultada em: "+row.verified_on));
    if(isOpen)card.append(mk("small","Abertura verificada em: "+row.open_verified_on));
-   else card.append(mk("small","Abertura não comprovada, desatualizada ou encerrada"));
+   else card.append(mk("small",row.status==="submitted"?"Candidatura submetida · acompanhar decisão":active(row)?"Abertura por verificar · consultar fonte":"Prazo terminado ou oportunidade encerrada"));
    card.append(mk("p",row.next_step,"cc-lead"));
    const acts=mk("div",undefined,"cc-radar-actions");
    acts.append(externalLink(row.source_url,"Consultar fonte"));
    const button=mk("button","Editar acompanhamento","cc-neutral");button.type="button";
    button.onclick=()=>edit(row);acts.append(button);card.append(acts);
-   (isOpen?trackedList:inactiveList).append(card);
+   (active(row)?trackedList:inactiveList).append(card);
   }
-  if(!openRecords.length)trackedList.append(mk("p","Nenhuma candidatura com abertura verificada nos últimos 30 dias e prazo ainda válido.","cc-lead"));
+  if(!trackedList.children.length)trackedList.append(mk("p","Sem oportunidades ativas neste filtro.","cc-lead"));
   if(!inactiveList.children.length)inactiveList.append(mk("p","Sem outras oportunidades guardadas neste filtro.","cc-lead"));
-  if(ready)status.textContent=openRecords.length+" abertas e verificadas · "+(sorted.length-openRecords.length)+" outras. Nenhuma candidatura é submetida automaticamente.";
+  if(ready)status.textContent=sorted.filter(active).length+" a acompanhar · "+openRecords.length+" abertas e verificadas. Nenhuma candidatura é submetida automaticamente.";
  }
  function field(form,name,title,type="text",opts=null,val=""){
   const label=mk("label",title),element=mk(type==="select"?"select":type==="textarea"?"textarea":"input");

@@ -520,3 +520,31 @@ test("strategic role is explicit, stored independently of contact permission and
  const row=(await created.json()).record;assert.equal(row.network_role,"artist_exchange");assert.equal(row.network_goal,"Exchange shows");assert.equal(row.contact_policy,"review");
  const saved=await (await req("contacts")).json();assert.equal(saved.records[0].network_priority,"high");
 });
+
+test("campaign export requires current allowed identity, records sent evidence without mutating booking",async()=>{
+ const contactResponse=await req("contacts","POST",contact({contact_policy:"allowed"}));
+ const person=(await contactResponse.json()).record;assert.ok(person.id);
+ const campaign={id:crypto.randomUUID(),title:"2027 test",artist:"WILDCHAINS",year:"2027",mode:"first",status:"prepared",next_step:"Review",recipients:[{id:person.id,email:"venue@example.pt"}]};
+ assert.equal((await req("campaigns","POST",campaign)).status,503);
+ // Seed the immutable archive directly for isolated storage tests.
+ const data={schema:"caravela.crm.import.v1",entities:[],actions:[],manifest_sha256:"a".repeat(64)};
+ const bytes=new TextEncoder().encode(JSON.stringify(data));
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
+ const snap=crypto.randomUUID();
+ const cols=sqlite.prepare("PRAGMA table_info(control_snapshots)").all();
+ const fixed={id:snap,raw_sha256:hash,declared_bytes:bytes.length,state:"sealed",created_ms:Date.now(),sealed_ms:Date.now(),declared_parts:1,entity_count:0,action_count:0,artist_count:0,triage_count:0,manifest_sha256:"a".repeat(64),schema_version:1};
+ const row=Object.fromEntries(cols.filter(x=>Object.hasOwn(fixed,x.name)).map(x=>[x.name,fixed[x.name]]));
+ // The original schema may require other version fields; set only known test-safe values.
+ for(const x of cols)if(x.notnull&&x.dflt_value==null&&!Object.hasOwn(row,x.name))row[x.name]=/INT/i.test(x.type)?0:"test";
+ sqlite.prepare("INSERT INTO control_snapshots("+Object.keys(row).join(",")+") VALUES("+Object.keys(row).map(()=>"?").join(",")+")").run(...Object.values(row));
+ sqlite.prepare("INSERT INTO control_snapshot_parts(snapshot_id,part_index,bytes,encoded,sha256,created_ms) VALUES(?,?,?,?,?,?)").run(snap,0,bytes.length,btoa(String.fromCharCode(...bytes)),hash,Date.now());
+ sqlite.prepare("INSERT INTO control_state(key,value,changed_ms) VALUES('active_snapshot',?,?)").run(snap,Date.now());
+ const saved=await req("campaigns","POST",campaign);assert.equal(saved.status,201);const record=(await saved.json()).record;
+ assert.equal((await req("campaigns","POST",{...campaign,id:crypto.randomUUID()})).status,409);
+ const exported=await req("campaigns?export_id="+record.id);assert.equal(exported.status,200);assert.match((await exported.json()).csv,/"Para","Festival"/);
+ assert.equal((await req("contacts","PATCH",{...person,contact_policy:"blocked"})).status,200);
+ assert.equal((await req("campaigns?export_id="+record.id)).status,409);
+ const sent=await req("campaigns","PATCH",{...record,status:"sent_reported",sent_on:"2026-12-01",review_date:"2026-12-16",evidence_reference:"Zoho sent",next_step:"Review replies"});assert.equal(sent.status,200);
+ assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM control_decision_events WHERE operation='crm_booking_v1'").get().n,0);
+ assert.ok((await (await req("export")).json()).events.some(x=>x.operation==="crm_campaign_v1"));
+});

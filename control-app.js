@@ -20,12 +20,12 @@
     '<button type="button" data-view="dashboard"><span class="cc-nav-symbol">◫</span><span class="cc-nav-text">Visão geral</span></button>' +
     '<button type="button" data-view="booking" data-min-role="manager"><span class="cc-nav-symbol">◇</span><span class="cc-nav-text">Booking</span></button>' +
     '<button type="button" data-view="agenda" data-min-role="manager"><span class="cc-nav-symbol">▦</span><span class="cc-nav-text">Agenda</span></button>' +
-    '<button type="button" data-view="contacts" data-min-role="manager"><span class="cc-nav-symbol">✉</span><span class="cc-nav-text">Correspondência</span></button>' +
     '<button type="button" data-view="press" data-min-role="manager"><span class="cc-nav-symbol">▤</span><span class="cc-nav-text">Imprensa</span></button>' +
-    '<details class="cc-nav-more" data-min-role="manager"><summary><span class="cc-nav-symbol">◎</span><span class="cc-nav-text">Gestão</span></summary>' +
+    '<button type="button" data-view="opportunities" data-min-role="manager"><span class="cc-nav-symbol">⌕</span><span class="cc-nav-text">Oportunidades</span></button>' +
+    '<details class="cc-nav-more" data-min-role="manager"><summary><span class="cc-nav-symbol">◎</span><span class="cc-nav-text">Mais ferramentas</span></summary>' +
+    '<button type="button" data-view="contacts" data-min-role="manager"><span class="cc-nav-symbol">✉</span><span class="cc-nav-text">Correspondência</span></button>' +
     '<button type="button" data-view="other-contacts" data-min-role="manager"><span class="cc-nav-symbol">▣</span><span class="cc-nav-text">Rede de contactos</span></button>' +
     '<button type="button" data-view="partnerships" data-min-role="manager"><span class="cc-nav-symbol">◎</span><span class="cc-nav-text">Parcerias</span></button>' +
-    '<button type="button" data-view="opportunities" data-min-role="manager"><span class="cc-nav-symbol">⌕</span><span class="cc-nav-text">Oportunidades</span></button>' +
     '<button type="button" data-view="finance" data-min-role="manager"><span class="cc-nav-symbol">€</span><span class="cc-nav-text">Finanças</span></button>' +
     '<button type="button" data-view="artists" data-min-role="admin"><span class="cc-nav-symbol">♧</span><span class="cc-nav-text">Artistas</span></button></details>' +
     '<details class="cc-nav-admin" data-min-role="admin"><summary><span class="cc-nav-symbol">⚙</span><span class="cc-nav-text">Administração</span></summary>' +
@@ -62,9 +62,9 @@
     ["press", "Imprensa", "Meios de comunicação, campanhas de lançamento e divulgação de concertos."],
     ["other-contacts", "Rede de contactos", "Artistas, agências, serviços e outras relações."],
     ["contacts", "Correspondência", "Histórico de contactos e assuntos em acompanhamento."],
-    ["booking", "Booking", "Programação por ano, festivais e venues."],
+    ["booking", "Booking", "Propostas, negociações, concertos e campanhas de contacto."],
     ["agenda", "Agenda", "Concertos, compromissos e indisponibilidades registadas."],
-    ["opportunities", "Oportunidades", "Apoios à internacionalização, candidaturas e showcases."],
+    ["opportunities", "Oportunidades", "Candidaturas, apoios e oportunidades com prazo e próximo passo."],
     ["artists", "Artistas", "Projetos, condições e histórico das fichas originais."],
     ["finance", "Finanças", "Comissões, serviços, despesas e valores a receber — apenas movimentos registados."],
     ["partnerships", "Parcerias", "Marcas, entidades e parceiros estratégicos: histórico, propostas, evidência e próximos passos."],

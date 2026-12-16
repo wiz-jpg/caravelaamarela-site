@@ -88,6 +88,7 @@ function draw(){
  const drawNext=()=>{
  for(const x of chosen.slice(shown,shown+30)){
   const row=make("article",undefined,"cc-agenda-row");row.dataset.band=x.bands.length===2?"both":x.bands[0]||"other";
+  row.dataset.commitment=x.kind==="unavailable"?"unavailable":x.kind==="due"||x.r.kind==="deadline"?"deadline":x.kind==="event"?(x.r.stage==="confirmed"?"confirmed":"provisional"):"professional";
   const date=make("time",fmt(x.date)+(x.end!==x.date?" — "+fmt(x.end):""));date.dateTime=x.date;
   const details=make("div");
   const isBooking=x.kind==="event"||x.kind==="due";
@@ -97,6 +98,8 @@ function draw(){
    const conflicts=all.filter(y=>y!==x&&y.r.id!==x.r.id&&["event","unavailable"].includes(y.kind)&&y.r.status!=="completed"&&y.date<=x.end&&y.end>=x.date&&y.bands.some(b=>x.bands.includes(b)));
    if(conflicts.length)details.append(make("p","Sobreposição a validar: "+conflicts.map(y=>y.r.title||y.r.contact_name).slice(0,3).join(" · "),"cc-agenda-alert"));
   }
+  if(x.kind==="event"&&x.r.stage!=="confirmed")details.append(make("small","Data em consideração · não é confirmação"));
+  if(x.kind==="unavailable"&&/reservad|provisóri/i.test(x.r.title))details.append(make("small","Reserva interna · não é concerto confirmado"));
   const button=make("button",isBooking?"Abrir negociação":"Editar","cc-neutral");button.type="button";
   button.onclick=isBooking?()=>window.dispatchEvent(new CustomEvent("caravela-board-open-booking",{detail:{record:x.r}})):()=>openEditor(x.r);
   row.append(date,details,button);list.append(row);

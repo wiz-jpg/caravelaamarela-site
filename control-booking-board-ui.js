@@ -20,7 +20,7 @@
  const refresh=el("button","Recarregar dados","cc-neutral");refresh.type="button";
  refresh.hidden=true;
  const modeBar=el("div",undefined,"cc-phase-tabs");modeBar.setAttribute("role","group");modeBar.setAttribute("aria-label","Fase do booking");
- const modes=[["ongoing","Em curso"],["contact","A contactar"],["confirmed","Fechados"],["planning","Planeamento e histórico"],["search","Pesquisar festivais"]];
+ const modes=[["ongoing","Em curso"],["contact","Por contactar"],["confirmed","Confirmados"],["campaigns","Campanhas"],["planning","Planeamento e histórico"],["search","Pesquisar festivais"]];
  let mode="ongoing";
  const modeButtons=new Map();
  for(const [key,label] of modes){const button=el("button",label,"cc-neutral");button.type="button";
@@ -39,7 +39,7 @@
  head.append(intro,controls);section.append(head,status,publishedInfo,body,radar);
  head.after(modeBar,searchRow);
  view.querySelector(".cc-panel-head")?.after(section);
- let allBookings=[],allContacts=[],allActions=[],allReviews=[],published=[],loaded=false,busy=false,failed="";
+ let allBookings=[],allContacts=[],allActions=[],allReviews=[],published=[],loaded=false,busy=false,failed="",archiveReady=false;
  let publicAgendaStatus="A confirmar leitura da agenda pública…";
  let externalResults=[],remoteSearchStatus="Pesquisa externa ainda não executada.",searching=false;
  let radarArtist="WILDCHAINS",radarTerritory="PT",externalKey="";
@@ -270,10 +270,13 @@
     }
     if(matchesType("other"))real.push(...other.filter(item=>item.record&&realStages.has(item.record.stage)).map(item=>({item,key:"ongoing"})));
     const distinct=[...new Map(real.map(x=>[x.item.record.id,x])).values()].sort(nativeOrder).map(x=>({...x,key:"ongoing"}));
-    showRows(body,"Negociações e propostas",distinct);
+    showRows(body,"Em negociação · resposta recebida",distinct.filter(x=>["reply_reported","negotiating"].includes(x.item.record.stage)));
+    showRows(body,"Contactado · a aguardar",distinct.filter(x=>["contact_reported","sent_verified"].includes(x.item.record.stage)));
+    showRows(body,"Por contactar · em preparação",distinct.filter(x=>["draft","research"].includes(x.item.record.stage)),{fold:true});
     for(const [kind,label,group] of allGroups)if(matchesType(kind))showRows(body,label+" · seguimentos do histórico",itemsIn(group,["ongoing"]).filter(x=>!x.item.record),{fold:true});
   }
   if(mode==="contact"){
+    showRows(body,"Propostas por preparar",allBookings.filter(r=>["draft","research"].includes(r.stage)&&(r.booking_year||r.event_date?.slice(0,4))===String(year)).map(record=>({item:{record,artists:api.artists(record.artist),type:record.booking_category,locality:"",past:false},key:"ongoing"})).filter(x=>matchesType(x.item.record.booking_category==="unknown"?"other":x.item.record.booking_category)));
     for(const [kind,label,group] of allGroups)if(matchesType(kind)){
       if(kind==="festival"){
         showRows(body,"Festivais · janela atual",itemsIn(group,["now"]));
@@ -323,6 +326,7 @@
     promoterSearch.oninput=drawPromoters;promoters.addEventListener("toggle",()=>{if(promoters.open)drawPromoters()});
     promoters.append(promoterSearch,promoterCount,promoterList);body.append(promoters);
   }
+  if(mode==="campaigns"){window.CaravelaCampaignUI?.render(body,{year,bookings:allBookings,contacts:allContacts,actions:allActions,archiveReady});status.textContent="Preparar, exportar e acompanhar campanhas; não envia emails.";return}
   if(mode==="search"){renderExternalRadar(year);void checkRadarConnection();status.textContent="";return}
   if(!visibleTotal){
     body.prepend(el("p",mode==="ongoing"?"Sem propostas ou negociações registadas neste filtro.": "Sem registos nesta fase e neste filtro.","cc-phase-empty"));
@@ -444,8 +448,8 @@
    ]);
    if(!b.ok||!c.ok||!v.ok)throw Error("Sem acesso aos registos operacionais.");
    const [bookings,contacts]=await Promise.all([b.json(),c.json()]);
-   let archive=[],archiveActions=[];
-   if(a.ok){const data=await a.json();archive=data.contacts||[];archiveActions=data.actions||[]}
+   let archive=[],archiveActions=[];archiveReady=false;
+   if(a.ok){const data=await a.json();archive=data.contacts||[];archiveActions=data.actions||[];archiveReady=data.ok===true&&data.active===true}
    const byId=new Map(archive.map(x=>[x.id,{...x,contact_policy:"review",source_suppressed:!!(x.suppressed||x.control_blocked||x.control_blocked_possible),
     source_shared_email:!!(x.shared_email||x.review_required),contact_window_target:"unknown"}]));
    for(const row of contacts.records||[])byId.set(row.id,{...byId.get(row.id),...row});
@@ -478,10 +482,10 @@
   mode=e.detail.phase;query.value="";typeFilter.value="all";render();
  });
  window.addEventListener("caravela-control-view-opened",e=>{if(e.detail?.view==="booking")void load()});
- window.addEventListener("caravela-control-token-ready",()=>void load());
- window.addEventListener("caravela-control-authenticated",()=>void load());
+ window.addEventListener("caravela-control-token-ready",()=>{if(!view.hidden)void load()});
+ window.addEventListener("caravela-control-authenticated",()=>{if(!view.hidden)void load()});
  window.addEventListener("caravela-control-booking-updated",()=>void load());
  window.addEventListener("caravela-control-contacts-updated",()=>void load());
  window.addEventListener("caravela-control-contact-action",()=>void load());
- window.addEventListener("caravela-control-signed-out",()=>{allBookings=[];allContacts=[];allActions=[];allReviews=[];published=[];loaded=false;render()});
+ window.addEventListener("caravela-control-signed-out",()=>{allBookings=[];allContacts=[];allActions=[];allReviews=[];published=[];archiveReady=false;loaded=false;render()});
 })();

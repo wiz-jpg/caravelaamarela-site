@@ -43,7 +43,7 @@
  }
  async function refresh(){
   const transport=window.CaravelaNativeTransport;
-  if(!transport||working)return;
+  if(!transport||working||home.hidden||!drawer.open||!window.CaravelaControlSession?.authenticated)return;
   const rev=++revision;working=true;
   note.textContent="A relacionar histórico, contactos e negociações…";
   try{
@@ -71,6 +71,8 @@
   finally{working=false}
  }
  expand.onclick=()=>{shown+=10;draw()};
+ drawer.addEventListener("toggle",()=>{if(drawer.open)void refresh()});
+ window.addEventListener("caravela-legacy-home-open",()=>void refresh());
  const triggers=["caravela-control-token-ready","caravela-control-authenticated",
   "caravela-control-booking-updated","caravela-control-contacts-updated"];
  for(const event of triggers)window.addEventListener(event,()=>void refresh());

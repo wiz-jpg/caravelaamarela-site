@@ -4,7 +4,7 @@
 import {validateWorkItem,workItemId} from "./control-work-items.js";
 import "./control-campaigns.js";
 const Campaign=globalThis.CaravelaCampaigns,CAMPAIGN_OP="crm_campaign_v1";
-const WORK_OP="crm_work_item_v1";
+const WORK_OP="crm_work_item_v1",NOTE_OP="crm_internal_note_v1";
 const CONTACT_OP="crm_contact_v1",BOOKING_OP="crm_booking_v1",FINANCE_OP="crm_finance_v1",OPPORTUNITY_OP="crm_opportunity_v1",PRESS_OP="crm_press_plan_v1",REVIEW_OP="crm_booking_review_v1",AGENDA_OP="crm_agenda_v1";
 const FINANCE_TYPES=new Set(["income","expense"]);
 const FINANCE_CATEGORIES=new Set(["agency_commission","creative_service","other_income","travel","production","marketing","other_expense"]);
@@ -426,13 +426,13 @@ export async function nativeExport(env){
  if(!env.ZOHO_DB)return fail("not_found",404);
  try{
   const count=await env.ZOHO_DB.prepare(
-    "SELECT COUNT(*) AS n FROM control_decision_events WHERE operation IN (?,?,?,?,?,?,?,?,?,?)"
-  ).bind(CONTACT_OP,BOOKING_OP,FINANCE_OP,OPPORTUNITY_OP,PRESS_OP,REVIEW_OP,AGENDA_OP,"partnership_record_v1",WORK_OP,CAMPAIGN_OP).first();
+    "SELECT COUNT(*) AS n FROM control_decision_events WHERE operation IN (?,?,?,?,?,?,?,?,?,?,?)"
+  ).bind(CONTACT_OP,BOOKING_OP,FINANCE_OP,OPPORTUNITY_OP,PRESS_OP,REVIEW_OP,AGENDA_OP,"partnership_record_v1",WORK_OP,CAMPAIGN_OP,NOTE_OP).first();
   if((count?.n||0)>15000)return fail("export_event_limit",409);
   const result=await env.ZOHO_DB.prepare(
     "SELECT id,entity_id,artist_name,operation,decision,rationale,evidence_json,created_ms "+
-    "FROM control_decision_events WHERE operation IN (?,?,?,?,?,?,?,?,?,?) ORDER BY created_ms ASC,rowid ASC LIMIT 15001"
-  ).bind(CONTACT_OP,BOOKING_OP,FINANCE_OP,OPPORTUNITY_OP,PRESS_OP,REVIEW_OP,AGENDA_OP,"partnership_record_v1",WORK_OP,CAMPAIGN_OP).all();
+    "FROM control_decision_events WHERE operation IN (?,?,?,?,?,?,?,?,?,?,?) ORDER BY created_ms ASC,rowid ASC LIMIT 15001"
+  ).bind(CONTACT_OP,BOOKING_OP,FINANCE_OP,OPPORTUNITY_OP,PRESS_OP,REVIEW_OP,AGENDA_OP,"partnership_record_v1",WORK_OP,CAMPAIGN_OP,NOTE_OP).all();
   const events=result.results||[];
   if(events.length!==(count?.n||0))return fail("export_incomplete",503);
   return out({schema:"caravela.crm.native-backup.v1",exported_at:new Date().toISOString(),
@@ -477,8 +477,45 @@ async function campaignCandidates(env,record,campaigns){
   const stamp=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Lisbon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   return Campaign.candidates({contacts,bookings,actions:archive.actions||[],campaigns,year:record.year,artist:record.artist,mode:record.mode,today:stamp,excludeCampaign:record.id||""});
 }
+async function handleHistory(request,env,url,{canRead,canWrite,actor}){
+ if(!canRead||!env.ZOHO_DB)return fail("forbidden",403);
+ const kind=url.searchParams.get("kind"),id=url.searchParams.get("id"),op=operation(kind);
+ if(!["booking","contacts","agenda","opportunities","press_plans","work_items","campaigns","finance"].includes(kind)||!validId(id||""))return fail("invalid_reference",422);
+ const db=env.ZOHO_DB,entity=prefix(kind)+id;
+ try{
+  const result=await db.prepare("SELECT id,operation,decision,evidence_json,created_ms FROM control_decision_events WHERE entity_id=? AND operation IN (?,?) ORDER BY created_ms DESC,rowid DESC LIMIT 61").bind(entity,op,NOTE_OP).all();
+  const events=result.results||[],latest=await db.prepare("SELECT evidence_json FROM control_decision_events WHERE entity_id=? AND operation=? ORDER BY created_ms DESC,rowid DESC LIMIT 1").bind(entity,op).first();
+  let current=null;try{current=latest?JSON.parse(latest.evidence_json):null}catch{}
+  if(!current&&kind==="contacts")current=await historicContact(db,id);
+  if(!current||current.deleted)return fail("record_not_found",404);
+  if(request.method==="GET"){
+   const entries=[];
+   for(const e of events.slice(0,60)){
+    let r;try{r=JSON.parse(e.evidence_json)}catch{continue}
+    if(e.operation===NOTE_OP){entries.push({id:e.id,type:"note",created_ms:e.created_ms,author:r.author,text:r.text});continue}
+    entries.push({id:e.id,type:"revision",created_ms:e.created_ms,state:r.stage||r.status||r.contact_policy||"",next_step:r.next_step||"",notes:r.notes||"",event_date:r.event_date||r.start_date||"",due_date:r.due_date||r.review_date||"",fee_amount:r.fee_amount??null,conditions:r.conditions||""});
+   }
+   return out({ok:true,entries,truncated:events.length>60});
+  }
+  if(request.method!=="POST")return fail("method_not_allowed",405);
+  if(!canWrite||!actor||request.headers.get("Origin")!==url.origin||request.headers.get("X-Caravela-Request")!=="1"||request.headers.get("Sec-Fetch-Site")==="cross-site")return fail("forbidden",403);
+  let input;try{const raw=await request.text();if(raw.length>4000)return fail("payload_too_large",413);input=JSON.parse(raw)}catch{return fail("invalid_json",400)}
+  const body=typeof input?.text==="string"?input.text.trim():"",noteId=input?.id;
+  if(!body||body.length>2000||!UUID.test(noteId||""))return fail("invalid_note",422);
+  const value=JSON.stringify({author:String(actor).slice(0,80),text:body}),now=Date.now();
+  const q=db.prepare("INSERT INTO control_decision_events(id,entity_id,artist_name,operation,decision,rationale,evidence_json,created_ms) SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM control_decision_events WHERE id=?)").bind(noteId,entity,current.artist||null,NOTE_OP,"note","Nota interna",value,now,noteId);
+  const writes=await db.batch([q]);
+  if(Number(writes[0]?.meta?.changes??writes[0]?.changes)!==1){
+   const old=await db.prepare("SELECT entity_id,operation,evidence_json FROM control_decision_events WHERE id=?").bind(noteId).first();
+   if(old?.entity_id!==entity||old.operation!==NOTE_OP||old.evidence_json!==value)return fail("note_conflict",409);
+   return out({ok:true,already_applied:true});
+  }
+  return out({ok:true,id:noteId,created_ms:now,author:actor},201);
+ }catch{return fail("history_unavailable",503)}
+}
 export async function handleNative(request,env,url,route,{canRead=false,canWrite=false,actor="",mailReview=null,bridgeCreate=false}={}){
   if(!env.ZOHO_DB||!canRead)return fail("forbidden",403);
+  if(route==="native/history"){if(bridgeCreate||mailReview||actor==="sheets_bridge")return fail("forbidden",403);return handleHistory(request,env,url,{canRead,canWrite,actor})}
   const kind=route.slice("native/".length);
   if(!operation(kind))return fail("not_found",404);
   if(bridgeCreate&&(!["contacts","booking","agenda","opportunities","press_plans","work_items"].includes(kind)||request.method!=="POST"))return fail("bridge_operation_forbidden",403);

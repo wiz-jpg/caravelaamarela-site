@@ -148,6 +148,10 @@
     }
   };
   window.CaravelaNativeTransport={
+    history(kind,id,note=null){
+      if(!["booking","contacts","agenda","opportunities","press_plans","work_items","campaigns","finance"].includes(kind)||typeof id!=="string"||id.length>80)throw Error("Ficha inválida.");
+      return api("native/history?"+new URLSearchParams({kind,id}),note?{method:"POST",headers:{"Content-Type":"application/json","X-Caravela-Request":"1"},body:JSON.stringify(note)}:{method:"GET"});
+    },
     campaignExport(id){if(!/^[a-f0-9-]{36}$/.test(id))throw Error("Campanha inválida.");return api("native/campaigns?export_id="+encodeURIComponent(id))},
     request(kind,method="GET",entry=null){
       if(!["contacts","booking","finance","opportunities","press_plans","booking_reviews","agenda","work_items","campaigns","archive","export"].includes(kind)||!["GET","POST","PATCH","DELETE"].includes(method)||

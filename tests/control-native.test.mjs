@@ -548,3 +548,19 @@ test("campaign export requires current allowed identity, records sent evidence w
  assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM control_decision_events WHERE operation='crm_booking_v1'").get().n,0);
  assert.ok((await (await req("export")).json()).events.some(x=>x.operation==="crm_campaign_v1"));
 });
+
+test("internal notes are append-only, authenticated, linked to real records and backed up",async()=>{
+ const b=await req("booking","POST",deal());assert.equal(b.status,201);const record=(await b.json()).record;
+ const path="history?kind=booking&id="+record.id;
+ const note={id:crypto.randomUUID(),text:"Confirm availability",author:"spoofed"};
+ assert.equal((await req(path,"POST",note,{csrf:false})).status,403);
+ assert.equal((await req(path,"POST",note)).status,201);
+ assert.equal((await req(path,"POST",note)).status,200);
+ assert.equal((await req(path,"POST",{...note,text:"Changed"})).status,409);
+ const h=await (await req(path)).json();assert.equal(h.entries.filter(x=>x.type==="note").length,1);assert.equal(h.entries.find(x=>x.type==="note").author,"legacy_admin");
+ assert.ok(h.entries.some(x=>x.type==="revision"));
+ assert.equal((await req("history?kind=booking&id="+crypto.randomUUID())).status,404);
+ assert.equal((await req(path,"GET",null,{token:"invalid"})).status,401);
+ const exp=await (await req("export")).json();assert.ok(exp.events.some(x=>x.operation==="crm_internal_note_v1"));
+ const after=await (await req("booking")).json();assert.equal(after.records[0].revision,record.revision);
+});

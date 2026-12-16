@@ -177,6 +177,7 @@
    rows=data.records||[];ready=true;render();
   }catch(e){status.textContent="Não foi possível consultar candidaturas: "+e.message}
  }
+ window.addEventListener("caravela-friendly-edit-opportunity",e=>{if(e.detail?.record?.id)edit(e.detail.record)});
  query.oninput=render;create.onclick=()=>edit();reload.onclick=()=>void load();
  window.addEventListener("caravela-control-view-opened",e=>{if(e.detail?.view==="opportunities")void load()});
  window.addEventListener("caravela-control-token-ready",()=>void load());

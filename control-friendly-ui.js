@@ -20,7 +20,7 @@ panel.addEventListener("close",()=>{if(!panel.open){epoch++;panel.replaceChildre
 function pair(parent,label,value){if(value===null||value===undefined||value==="")return;const x=el("div",undefined,"cc-info-pair");x.append(el("dt",label),el("dd",value));parent.append(x)}
 function open(kind,r,options={}){
  if(!permitted()||!r)return;const gen=++epoch;
- panel.replaceChildren();
+ panel.replaceChildren();panel.setAttribute("aria-label",options.title||title(r));
  const header=el("header",undefined,"cc-info-header");header.append(el("small",types[kind]||"Informação"),btn("Fechar",close));panel.append(header);
  panel.append(el("h2",options.title||title(r)),el("p",[r.artist,r.city,r.country].filter(Boolean).join(" · ")||"Caravela Amarela","cc-info-subtitle"));
  const badge=el("span",state(r.stage||r.status||r.contact_policy),"cc-info-badge");badge.dataset.state=r.stage||r.status||r.contact_policy||"";panel.append(badge);
@@ -34,7 +34,7 @@ function open(kind,r,options={}){
  pair(fields,"Acompanhar em",r.due_date||r.review_date);pair(fields,"Prazo de candidatura",r.deadline);pair(fields,"Último contacto",r.last_contact_date);pair(fields,"Última alteração",stamp(r.updated_ms));
  pair(fields,"Valor registado",money(r.fee_amount));pair(fields,"Total para promotor",money(r.promoter_total_amount));pair(fields,"Condições",r.conditions);pair(fields,"Contacto",r.contact_email||(r.emails||[]).join(", "));pair(fields,"Interlocutor",r.contact_person||r.source_contact_person);pair(fields,"Assunto",r.subject);pair(fields,"Elegibilidade",r.eligibility_note);panel.append(fields);
  const actions=el("div",undefined,"cc-info-actions");
- const edit=options.edit||(()=>{if(kind==="booking")emit("caravela-board-open-booking",{record:r});else if(kind==="contacts")emit("caravela-board-open-contact",{id:r.id});else if(kind==="work_items"){window.CaravelaControlApp.openView("dashboard");emit("caravela-friendly-edit-task",{record:r})}else if(views[kind])window.CaravelaControlApp.openView(views[kind])});
+ const edit=options.edit||(()=>{if(kind==="booking")emit("caravela-board-open-booking",{record:r});else if(kind==="contacts")emit("caravela-board-open-contact",{id:r.id});else if(kind==="work_items"){window.CaravelaControlApp.openView("dashboard");emit("caravela-friendly-edit-task",{record:r})}else if(["agenda","opportunities","press_plans"].includes(kind)){window.CaravelaControlApp.openView(views[kind]);emit({agenda:"caravela-friendly-edit-agenda",opportunities:"caravela-friendly-edit-opportunity",press_plans:"caravela-friendly-edit-press"}[kind],{record:r})}else if(views[kind])window.CaravelaControlApp.openView(views[kind])});
  actions.append(btn("Editar / abrir área",()=>{close();edit()}));
  if(kind==="booking"&&r.id)actions.append(btn("Preparar email",()=>{close();void openDraft({to:r.contact_email||"",artist:r.artist||"",subject:r.subject||"",context:r.contact_name||"",booking_id:r.id})},"cc-primary"));
  if(options.source&&kind!=="work_items")actions.append(btn("Abrir registo original",()=>{close();options.source()}));
@@ -93,7 +93,7 @@ function showCreate(){
  const items=[["Tarefa",()=>{create.close();window.CaravelaControlApp.openView("dashboard");emit("caravela-friendly-new-task")}],["Proposta de booking",()=>{create.close();emit("caravela-board-create-booking",{})}],["Contacto",()=>go("contacts","#cc-native-contacts-new")],["Compromisso",()=>go("agenda","#cc-view-agenda .cc-agenda-toolbar .cc-primary")],["Open call",()=>go("opportunities","#cc-view-opportunities .cc-primary")],["Campanha de imprensa",()=>go("press","#cc-view-press .cc-primary")],["Rascunhos de email",()=>{create.close();void openDraft()}]];
  for(const [label,fn] of items)create.append(btn(label,fn,"cc-global-result"));if(!create.open)create.showModal();
 }
-for(const ev of ["caravela-control-booking-updated","caravela-control-contacts-updated","caravela-control-agenda-updated","caravela-control-bridge-updated","caravela-control-manual-refresh"])window.addEventListener(ev,()=>{searchData=null;searchTime=0});
+for(const ev of ["caravela-control-booking-updated","caravela-control-contacts-updated","caravela-control-agenda-updated","caravela-control-bridge-updated","caravela-control-manual-refresh","caravela-control-work-updated"])window.addEventListener(ev,()=>{searchData=null;searchTime=0});
 window.addEventListener("caravela-control-authenticated",()=>{host.hidden=!permitted();searchData=null});
 window.addEventListener("caravela-control-signed-out",()=>{epoch++;searchEpoch++;searchData=null;panel.close();search.close();create.close();for(const d of [panel,search,create])d.replaceChildren();host.hidden=true});
 host.hidden=!permitted();window.CaravelaFriendly={open};

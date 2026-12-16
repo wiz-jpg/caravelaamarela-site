@@ -77,8 +77,8 @@ function openEditor(entry=null){
 }
 function commitment(x){return x.kind==="unavailable"&&/reservad|provisóri/i.test(x.r.title)?"provisional":x.kind==="unavailable"?"unavailable":x.kind==="due"||x.r.kind==="deadline"?"deadline":x.kind==="event"?(x.r.stage==="confirmed"?"confirmed":"provisional"):"professional"}
 function eventTitle(x){return x.kind==="event"||x.kind==="due"?x.r.contact_name:x.r.title}
-function eventOpen(x){const k=x.kind==="event"||x.kind==="due"?"booking":"agenda";const edit=()=>k==="booking"?window.dispatchEvent(new CustomEvent("caravela-board-open-booking",{detail:{record:x.r}})):openEditor(x.r);if(window.CaravelaFriendly)window.CaravelaFriendly.open(k,x.r,{edit});else edit()}
-function eventChip(x,day){const b=make("button",eventTitle(x),"cc-calendar-event");b.type="button";b.dataset.commitment=commitment(x);b.title=eventTitle(x)+" · "+(x.r.artist||"")+" · "+fmt(x.date);b.setAttribute("aria-label",b.title);b.onclick=()=>eventOpen(x);return b}
+function eventOpen(x){const k=x.kind==="event"||x.kind==="due"?"booking":"agenda";const edit=()=>k==="booking"?window.dispatchEvent(new CustomEvent("caravela-board-open-booking",{detail:{record:x.r}})):openEditor(x.r);if(window.CaravelaFriendly)window.CaravelaFriendly.open(k,x.r,{edit,context:x.conflicts?.length?"Sobreposição a verificar: "+x.conflicts.map(eventTitle).join(" · "):""});else edit()}
+function eventChip(x,day){const b=make("button",eventTitle(x),"cc-calendar-event");b.type="button";b.dataset.commitment=commitment(x);b.title=eventTitle(x)+" · "+(x.r.artist||"")+" · "+fmt(x.date);if(x.conflicts?.length){b.textContent="! "+eventTitle(x);b.title+=" · Sobreposição a verificar"}b.setAttribute("aria-label",b.title);b.onclick=()=>eventOpen(x);return b}
 function monthGrid(month,events){
  const grid=make("div",undefined,"cc-calendar-grid");
  for(const day of ["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"])grid.append(make("span",day,"cc-calendar-weekday"));
@@ -96,6 +96,7 @@ function draw(){
   if(r.stage!=="confirmed"&&validDate(r.due_date))all.push({r,date:r.due_date,end:r.due_date,kind:"due",bands:bands(r.artist)});
  }
  for(const r of manual)if(r.status!=="cancelled"&&validDate(r.start_date)&&validDate(r.end_date))all.push({r,date:r.start_date,end:r.end_date,kind:r.kind==="unavailable"?"unavailable":"manual",bands:bands(r.artist)});
+ for(const x of all)if(x.kind==="event"&&x.bands.length)x.conflicts=all.filter(y=>y!==x&&y.r.id!==x.r.id&&["event","unavailable"].includes(y.kind)&&y.r.status!=="completed"&&y.date<=x.end&&y.end>=x.date&&y.bands.some(b=>x.bands.includes(b)));
  const years=new Set([current,current+1]);for(const x of all){years.add(Number(x.date.slice(0,4)));years.add(Number(x.end.slice(0,4)))}
  const keep=year.value;year.replaceChildren();for(const [v,t] of [["upcoming","Próximos compromissos"],["all","Todos"],...[...years].sort((a,b)=>a-b).map(y=>[String(y),String(y)])]){const opt=make("option",t);opt.value=v;year.append(opt)}year.value=keep||"upcoming";
  const stamp=today();
@@ -119,7 +120,7 @@ function draw(){
    const annual=make("div",undefined,"cc-calendar-year");
    for(let m=1;m<=12;m++){const month=cursor.slice(0,4)+"-"+String(m).padStart(2,"0"),box=make("section",undefined,"cc-calendar-month"),last=new Date(Date.UTC(Number(cursor.slice(0,4)),m,0)).toISOString().slice(0,10),events=chosen.filter(x=>x.date<=last&&x.end>=month+"-01");
     const go=make("button",new Intl.DateTimeFormat("pt-PT",{month:"long",timeZone:"UTC"}).format(new Date(month+"-01T12:00:00Z")),"cc-calendar-month-title");go.type="button";go.onclick=()=>{cursor=month;layout.value="month";draw()};box.append(go,make("small",events.length+" compromissos"));
-    for(const x of events){const b=eventChip(x);b.textContent=(x.date<month+"-01"?"1":x.date.slice(8))+" · "+eventTitle(x);box.append(b)}annual.append(box)}
+    for(const x of events){const b=eventChip(x);b.textContent=(x.conflicts?.length?"! ":"")+(x.date<month+"-01"?"1":x.date.slice(8))+" · "+eventTitle(x);box.append(b)}annual.append(box)}
    list.append(annual);
   }
   return;
@@ -168,6 +169,7 @@ function move(delta){const d=new Date(cursor+"-01T12:00:00Z");d.setUTCMonth(d.ge
 previous.onclick=()=>move(-1);next.onclick=()=>move(1);jump.onclick=()=>{cursor=today().slice(0,7);year.value="upcoming";draw()};
 for(const el of [year,artist,kind,layout])el.onchange=draw;
 refresh.onclick=()=>void load();
+window.addEventListener("caravela-friendly-edit-agenda",e=>{if(e.detail?.record?.id)openEditor(e.detail.record)});
 window.addEventListener("caravela-control-view-opened",e=>{if(e.detail?.view==="agenda")void load()});
 for(const event of ["caravela-control-booking-updated","caravela-control-agenda-updated","caravela-control-bridge-updated"])
  window.addEventListener(event,()=>{if(!view.hidden)void load();else loaded=false});

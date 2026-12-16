@@ -294,7 +294,7 @@ function build(kind,heading){
   batchTools.append(basket);
   geo.after(batchTools);
   root.querySelector("#cc-basket-visible").onclick=()=>{
-    for(const contact of filtered("contacts").slice(0,state.shown.contacts))mergeSelection.add(contact.id);
+    for(const contact of sortedContacts(filtered("contacts")).slice(0,state.shown.contacts))mergeSelection.add(contact.id);
     render("contacts");
   };
   root.querySelector("#cc-basket-clear").onclick=()=>{mergeSelection.clear();render("contacts")};
@@ -512,10 +512,11 @@ function exportBasket(){
  $("cc-basket-summary").textContent=eligible.length+" linhas exportadas para Zoho (sem envio). "+
   excluded.length+" fichas excluídas. Revê os destinatários e personaliza antes de enviar.";
 }
+function sortedContacts(rows){return rows.sort((a,b)=>String(a[contactSort]||"").localeCompare(String(b[contactSort]||""),"pt-PT")||String(a.name).localeCompare(String(b.name),"pt-PT"))}
 function render(kind){
  if(kind==="contacts"){renderContactTriage();renderBasket();}
  const all=filtered(kind),list=$("cc-native-"+kind+"-list"),limit=state.shown[kind];
- if(kind==="contacts")all.sort((a,b)=>String(a[contactSort]||"").localeCompare(String(b[contactSort]||""),"pt-PT")||String(a.name).localeCompare(String(b.name),"pt-PT"));
+ if(kind==="contacts")sortedContacts(all);
  list.replaceChildren();
  let count=0;
  if(kind==="contacts"){

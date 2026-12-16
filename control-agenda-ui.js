@@ -21,14 +21,19 @@ const current=Number(today().slice(0,4));
 const year=select(toolbar,"Período",[["upcoming","Próximos compromissos"],["all","Todos"],[String(current),String(current)],[String(current+1),String(current+1)]],"upcoming");
 const artist=select(toolbar,"Artista",[["all","Todos"],["wc","WILDCHAINS"],["devil","Devil of a Woman"],["agency","Caravela Amarela"]]);
 const kind=select(toolbar,"Mostrar",[["event","Concertos e datas negociadas"],["all","Tudo (inclui prazos)"],["confirmed","Confirmados"],["provisional","Em negociação / reservados"],["due","Prazos de booking"],["unavailable","Indisponibilidades"],["manual","Outros compromissos"]],"event");
-const status=make("p","A aguardar sessão privada.","cc-lead");status.setAttribute("role","status");
+const layout=select(toolbar,"Vista",[["month","Mensal"],["annual","Anual"],["list","Lista cronológica"]],"month");
+const status=make("p","A consultar a agenda…","cc-lead");status.setAttribute("role","status");
 const editor=make("section",undefined,"cc-agenda-editor");editor.hidden=true;
 const list=make("div",undefined,"cc-agenda-list");
 const refresh=make("button","Atualizar","cc-neutral");refresh.type="button";
 const add=make("button","+ Novo compromisso","cc-primary");add.type="button";add.onclick=()=>openEditor();toolbar.append(refresh,add);
 const legend=make("div",undefined,"cc-agenda-legend");for(const [state,label] of [["confirmed","Confirmado"],["provisional","Em negociação / reserva"],["professional","Compromisso"],["deadline","Prazo"],["unavailable","Indisponibilidade"]]){const pill=make("span",label);pill.dataset.commitment=state;legend.append(pill)}
 const undated=make("details",undefined,"cc-work-details");
-view.append(toolbar,legend,status,editor,list,undated);
+const calendarNav=make("div",undefined,"cc-calendar-nav");
+const previous=make("button","‹ Anterior","cc-neutral"),next=make("button","Seguinte ›","cc-neutral"),jump=make("button","Hoje","cc-neutral"),monthTitle=make("strong","");
+for(const b of [previous,next,jump])b.type="button";calendarNav.append(previous,monthTitle,next,jump);
+let cursor=today().slice(0,7);
+view.append(toolbar,legend,status,calendarNav,editor,list,undated);
 let bookings=[],manual=[],generation=0,loaded=false;
 const fmt=d=>new Intl.DateTimeFormat("pt-PT",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(d));
 function openEditor(entry=null){
@@ -70,6 +75,18 @@ function openEditor(entry=null){
  };
  editor.append(form);editor.scrollIntoView({behavior:"smooth",block:"start"});title.focus();
 }
+function commitment(x){return x.kind==="unavailable"&&/reservad|provisóri/i.test(x.r.title)?"provisional":x.kind==="unavailable"?"unavailable":x.kind==="due"||x.r.kind==="deadline"?"deadline":x.kind==="event"?(x.r.stage==="confirmed"?"confirmed":"provisional"):"professional"}
+function eventTitle(x){return x.kind==="event"||x.kind==="due"?x.r.contact_name:x.r.title}
+function eventOpen(x){const k=x.kind==="event"||x.kind==="due"?"booking":"agenda";const edit=()=>k==="booking"?window.dispatchEvent(new CustomEvent("caravela-board-open-booking",{detail:{record:x.r}})):openEditor(x.r);if(window.CaravelaFriendly)window.CaravelaFriendly.open(k,x.r,{edit});else edit()}
+function eventChip(x,day){const b=make("button",eventTitle(x),"cc-calendar-event");b.type="button";b.dataset.commitment=commitment(x);b.title=eventTitle(x)+" · "+(x.r.artist||"")+" · "+fmt(x.date);b.setAttribute("aria-label",b.title);b.onclick=()=>eventOpen(x);return b}
+function monthGrid(month,events){
+ const grid=make("div",undefined,"cc-calendar-grid");
+ for(const day of ["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"])grid.append(make("span",day,"cc-calendar-weekday"));
+ const first=new Date(month+"-01T12:00:00Z"),shift=(first.getUTCDay()+6)%7,days=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate();
+ for(let i=0;i<shift;i++)grid.append(make("div",undefined,"cc-calendar-blank"));
+ for(let n=1;n<=days;n++){const day=month+"-"+String(n).padStart(2,"0"),cell=make("div",undefined,"cc-calendar-day");if(day===today())cell.classList.add("cc-calendar-today");cell.append(make("strong",n));for(const x of events.filter(x=>x.date<=day&&x.end>=day))cell.append(eventChip(x,day));grid.append(cell)}
+ return grid;
+}
 function draw(){
  if(!loaded)return;
  list.replaceChildren();const all=[];
@@ -91,6 +108,21 @@ function draw(){
  for(const r of missing){const row=make("p",r.contact_name+" · "+r.artist+" · "+(r.next_step||"Confirmar data do evento"));const open=make("button","Info","cc-neutral");open.type="button";open.onclick=()=>window.dispatchEvent(new CustomEvent("caravela-board-open-booking",{detail:{record:r}}));row.append(open);undated.append(row)}
  undated.hidden=!missing.length;
  status.textContent=chosen.length+" entradas"+(missing.length?" · "+missing.length+" negociações sem data definida":"")+".";
+ calendarNav.hidden=layout.value==="list";
+ if(layout.value!=="list"){
+  const y=year.value;if(/^\d{4}$/.test(y)&&cursor.slice(0,4)!==y)cursor=y+"-01";
+  const displayed=layout.value==="month"?new Intl.DateTimeFormat("pt-PT",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(cursor+"-01T12:00:00Z")):cursor.slice(0,4);
+  monthTitle.textContent=displayed;
+  if(layout.value==="month")list.append(monthGrid(cursor,chosen));
+  else{
+   const annual=make("div",undefined,"cc-calendar-year");
+   for(let m=1;m<=12;m++){const month=cursor.slice(0,4)+"-"+String(m).padStart(2,"0"),box=make("section",undefined,"cc-calendar-month"),last=new Date(Date.UTC(Number(cursor.slice(0,4)),m,0)).toISOString().slice(0,10),events=chosen.filter(x=>x.date<=last&&x.end>=month+"-01");
+    const go=make("button",new Intl.DateTimeFormat("pt-PT",{month:"long",timeZone:"UTC"}).format(new Date(month+"-01T12:00:00Z")),"cc-calendar-month-title");go.type="button";go.onclick=()=>{cursor=month;layout.value="month";draw()};box.append(go,make("small",events.length+" compromissos"));
+    for(const x of events){const b=eventChip(x);b.textContent=(x.date<month+"-01"?"1":x.date.slice(8))+" · "+eventTitle(x);box.append(b)}annual.append(box)}
+   list.append(annual);
+  }
+  return;
+ }
  let shown=0;
  const drawNext=()=>{
  for(const x of chosen.slice(shown,shown+30)){
@@ -108,7 +140,7 @@ function draw(){
   if(x.kind==="event"&&x.r.stage!=="confirmed")details.append(make("small","Data em consideração · não é confirmação"));
   if(x.kind==="unavailable"&&/reservad|provisóri/i.test(x.r.title))details.append(make("small","Reserva interna · não é concerto confirmado"));
   const button=make("button",isBooking?"Abrir negociação":"Editar","cc-neutral");button.type="button";
-  button.onclick=isBooking?()=>window.dispatchEvent(new CustomEvent("caravela-board-open-booking",{detail:{record:x.r}})):()=>openEditor(x.r);
+  button.textContent="Info";button.onclick=()=>eventOpen(x);
   row.append(date,details,button);list.append(row);
  }
  shown=Math.min(chosen.length,shown+30);
@@ -131,7 +163,9 @@ async function load(){
  }catch(e){if(version===generation){loaded=false;list.replaceChildren();status.textContent="Não foi possível consultar a agenda. "+String(e.message||e)}}
  finally{if(version===generation){refresh.disabled=false;add.disabled=false}}
 }
-for(const el of [year,artist,kind])el.onchange=draw;
+function move(delta){const d=new Date(cursor+"-01T12:00:00Z");d.setUTCMonth(d.getUTCMonth()+delta*(layout.value==="annual"?12:1));cursor=d.toISOString().slice(0,7);if(/^\d{4}$/.test(year.value))year.value="all";draw()}
+previous.onclick=()=>move(-1);next.onclick=()=>move(1);jump.onclick=()=>{cursor=today().slice(0,7);year.value="upcoming";draw()};
+for(const el of [year,artist,kind,layout])el.onchange=draw;
 refresh.onclick=()=>void load();
 window.addEventListener("caravela-control-view-opened",e=>{if(e.detail?.view==="agenda")void load()});
 for(const event of ["caravela-control-booking-updated","caravela-control-agenda-updated","caravela-control-bridge-updated"])

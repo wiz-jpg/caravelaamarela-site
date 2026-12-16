@@ -83,6 +83,7 @@ const choices={
 };
 const state={historical:[],actions:[],saved:{contacts:[],booking:[]},busy:false,shown:{contacts:40,booking:30}};
 let boardYear=2027;
+let contactLayout="table",contactSort="name";
 const mergeSelection=new Set(); // Only in-memory; never auto-send or import into Zoho.
 const byId=new Map();
 const normalize=x=>String(x??"").trim();
@@ -268,6 +269,12 @@ function build(kind,heading){
     '<label>País <select id="cc-native-contact-country"><option value="all">Todos</option></select></label>'+
     '<label>Região <select id="cc-native-contact-region"><option value="all">Todas</option></select></label>';
   root.querySelector(".cc-native-tools").after(geo);
+  const layouts=make("div",undefined,"cc-directory-layout"),tableBtn=make("button","Tabela","cc-neutral"),cardsBtn=make("button","Fichas","cc-neutral");
+  tableBtn.type=cardsBtn.type="button";tableBtn.setAttribute("aria-pressed","true");cardsBtn.setAttribute("aria-pressed","false");
+  const sort=make("select");sort.setAttribute("aria-label","Ordenar contactos");for(const [v,label] of [["name","Nome A–Z"],["country","País"],["city","Localidade"],["kind","Tipo"]]){const opt=make("option",label);opt.value=v;sort.append(opt)}
+  sort.onchange=()=>{contactSort=sort.value;render("contacts")};
+  tableBtn.onclick=()=>{contactLayout="table";tableBtn.setAttribute("aria-pressed","true");cardsBtn.setAttribute("aria-pressed","false");render("contacts")};cardsBtn.onclick=()=>{contactLayout="cards";tableBtn.setAttribute("aria-pressed","false");cardsBtn.setAttribute("aria-pressed","true");render("contacts")};
+  layouts.append(tableBtn,cardsBtn,sort);geo.after(layouts);
   const basket=make("section",undefined,"cc-contact-basket");
   basket.innerHTML='<div class="cc-basket-head"><div><strong>Seleção para mail merge</strong>'+
     '<p>Seleciona entidades com as caixas. O CSV de envio só inclui emails de fichas autorizadas, sem bloqueios nem caixas partilhadas.</p></div>'+
@@ -498,6 +505,7 @@ function exportBasket(){
 function render(kind){
  if(kind==="contacts"){renderContactTriage();renderBasket();}
  const all=filtered(kind),list=$("cc-native-"+kind+"-list"),limit=state.shown[kind];
+ if(kind==="contacts")all.sort((a,b)=>String(a[contactSort]||"").localeCompare(String(b[contactSort]||""),"pt-PT")||String(a.name).localeCompare(String(b.name),"pt-PT"));
  list.replaceChildren();
  let count=0;
  if(kind==="contacts"){
@@ -516,6 +524,19 @@ function render(kind){
  }
  if(!all.length)list.append(make("div",
    kind==="contacts"?"Sem contactos neste filtro. Abre a base guardada em Dados e backups.":"Sem negociações neste filtro. Cria a primeira proposta ou retoma uma ação histórica.","cc-notice"));
+ if(kind==="contacts"&&contactLayout==="table"&&all.length){
+  const scroll=make("div",undefined,"cc-contact-table-wrap"),table=make("table",undefined,"cc-contact-table"),head=make("thead"),tr=make("tr");
+  for(const label of ["Selecionar","Entidade","Tipo","Localização","Contacto","Estado",""])tr.append(make("th",label));head.append(tr);table.append(head);
+  const body=make("tbody");
+  for(const r of all.slice(0,limit)){
+   const row=make("tr"),check=make("td");check.append(selectionCheckbox(r));row.append(check);
+   const name=make("td");name.append(make("strong",r.name));if(r.next_step)name.append(make("small",r.next_step.slice(0,100)));row.append(name);
+   row.append(make("td",choices.kind[r.kind]||r.kind),make("td",[r.city,r.country].filter(Boolean).join(", ")||"—"),make("td",suggestedChannel(r)?.email||"Por confirmar"));
+   const st=make("td");st.append(badge(r.contact_policy,"contacts"));row.append(st);
+   const act=make("td"),info=make("button","Info","cc-neutral");info.type="button";info.onclick=()=>window.CaravelaFriendly?window.CaravelaFriendly.open("contacts",r,{edit:()=>edit("contacts",r.__members?.find(x=>x.id===r.id)||r)}):edit("contacts",r);act.append(info);row.append(act);body.append(row);
+  }
+  table.append(body);scroll.append(table);list.append(scroll);$("cc-native-contacts-more").hidden=all.length<=limit;return;
+ }
  for(const r of all.slice(0,limit)){
   const card=make("article",undefined,"cc-native-card");
   if(kind==="booking")card.classList.add("cc-tone-"+bookingTone(r.stage));
@@ -608,8 +629,8 @@ function render(kind){
 
    card.append(contactMore);  }
   const actions=make("div",undefined,"cc-native-card-actions");
-  const button=make("button",r.revision?"Atualizar":"Editar ficha","cc-neutral");
-  button.type="button";button.onclick=()=>edit(kind,r.__members?.find(x=>x.id===r.id)||r);actions.append(button);
+  const button=make("button","Info","cc-neutral");
+  button.type="button";button.onclick=()=>window.CaravelaFriendly?window.CaravelaFriendly.open(kind,r,{edit:()=>edit(kind,r.__members?.find(x=>x.id===r.id)||r)}):edit(kind,r.__members?.find(x=>x.id===r.id)||r);actions.append(button);
   if(kind==="contacts"){
    const windowButton=make("button","Definir janela ideal","cc-neutral");windowButton.type="button";
    windowButton.onclick=()=>editContactWindow(r);

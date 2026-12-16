@@ -16,7 +16,7 @@ const permitted=()=>["manager","admin"].includes(window.CaravelaControlApp?.getU
 const panel=el("dialog",undefined,"cc-friendly-drawer"),search=el("dialog",undefined,"cc-friendly-search"),create=el("dialog",undefined,"cc-friendly-search");app.append(panel,search,create);
 let epoch=0,searchEpoch=0,searchData=null,searchTime=0;
 function close(){epoch++;panel.close();panel.replaceChildren()}
-panel.addEventListener("close",()=>{epoch++;if(!panel.open)panel.replaceChildren()});
+panel.addEventListener("close",()=>{if(!panel.open){epoch++;panel.replaceChildren()}});
 function pair(parent,label,value){if(value===null||value===undefined||value==="")return;const x=el("div",undefined,"cc-info-pair");x.append(el("dt",label),el("dd",value));parent.append(x)}
 function open(kind,r,options={}){
  if(!permitted()||!r)return;const gen=++epoch;
@@ -34,11 +34,14 @@ function open(kind,r,options={}){
  pair(fields,"Acompanhar em",r.due_date||r.review_date);pair(fields,"Prazo de candidatura",r.deadline);pair(fields,"Último contacto",r.last_contact_date);pair(fields,"Última alteração",stamp(r.updated_ms));
  pair(fields,"Valor registado",money(r.fee_amount));pair(fields,"Total para promotor",money(r.promoter_total_amount));pair(fields,"Condições",r.conditions);pair(fields,"Contacto",r.contact_email||(r.emails||[]).join(", "));pair(fields,"Interlocutor",r.contact_person||r.source_contact_person);pair(fields,"Assunto",r.subject);pair(fields,"Elegibilidade",r.eligibility_note);panel.append(fields);
  const actions=el("div",undefined,"cc-info-actions");
- const edit=options.edit||(()=>{if(kind==="booking")emit("caravela-board-open-booking",{record:r});else if(kind==="contacts")emit("caravela-board-open-contact",{id:r.id});else if(views[kind])window.CaravelaControlApp.openView(views[kind])});
+ const edit=options.edit||(()=>{if(kind==="booking")emit("caravela-board-open-booking",{record:r});else if(kind==="contacts")emit("caravela-board-open-contact",{id:r.id});else if(kind==="work_items"){window.CaravelaControlApp.openView("dashboard");emit("caravela-friendly-edit-task",{record:r})}else if(views[kind])window.CaravelaControlApp.openView(views[kind])});
  actions.append(btn("Editar / abrir área",()=>{close();edit()}));
+ if(kind==="booking"&&r.id)actions.append(btn("Preparar email",()=>{close();void openDraft({to:r.contact_email||"",artist:r.artist||"",subject:r.subject||"",context:r.contact_name||"",booking_id:r.id})},"cc-primary"));
+ if(options.source&&kind!=="work_items")actions.append(btn("Abrir registo original",()=>{close();options.source()}));
  if(/^https:\/\//.test(r.source_url||"")){const a=el("a","Consultar fonte");a.href=r.source_url;a.target="_blank";a.rel="noopener noreferrer";actions.append(a)}
  if(/^https:\/\/mail\.google\.com\//.test(r.evidence_reference||"")){const a=el("a","Email original (se tiveres acesso)");a.href=r.evidence_reference;a.target="_blank";a.rel="noopener noreferrer";actions.append(a)}
  panel.append(actions);
+ if(kind==="contacts"&&options.related?.length){const related=el("section",undefined,"cc-info-section");related.append(el("h3","Negociações associadas"));for(const b of options.related)related.append(btn(title(b)+" · "+state(b.stage),()=>open("booking",b),"cc-global-result"));panel.append(related)}
  const history=el("section",undefined,"cc-info-section");history.append(el("h3","Histórico e notas da equipa"));
  const feedback=el("p","A consultar histórico…","cc-info-muted");feedback.setAttribute("role","status");const entries=el("div",undefined,"cc-info-timeline");history.append(feedback,entries);panel.append(history);if(!panel.open)panel.showModal();
  if(!["booking","contacts","agenda","opportunities","press_plans","work_items","campaigns","finance"].includes(kind)||!r.id){feedback.textContent="Ainda não existe histórico partilhado para este assunto.";return}
@@ -52,6 +55,15 @@ function open(kind,r,options={}){
  let noteId=crypto.randomUUID(),lastText="";
  form.onsubmit=async e=>{e.preventDefault();const text=input.value.trim();if(!text||save.disabled)return;if(lastText&&lastText!==text)noteId=crypto.randomUUID();lastText=text;save.disabled=true;status.textContent="A guardar…";try{const response=await T().history(kind,r.id,{id:noteId,text}),d=await response.json();if(gen!==epoch)return;if(!response.ok||!d.ok)throw Error();input.value="";noteId=crypto.randomUUID();lastText="";status.textContent="Nota guardada e disponível para a equipa.";await refresh()}catch{if(gen===epoch)status.textContent="Não foi possível guardar. O texto foi mantido."}finally{save.disabled=false}};
  void refresh();
+}
+let draftScript=null;
+async function openDraft(context=null){
+ if(!permitted())return;
+ try{
+  if(!draftScript)draftScript=new Promise((resolve,reject)=>{const s=document.createElement("script");s.src="/control-mail-drafts-ui.js?v=20261216friendly1";s.onload=resolve;s.onerror=()=>{draftScript=null;s.remove();reject(Error("drafts"))};document.head.append(s)});
+  await draftScript;if(!permitted())return;window.CaravelaControlApp.openView("booking");
+  emit(context?"caravela-control-draft-compose":"caravela-friendly-show-drafts",context||{});
+ }catch{window.alert("Não foi possível abrir os rascunhos. Os dados guardados permanecem intactos.")}
 }
 const searchButton=btn("Pesquisar",()=>void showSearch()),newButton=btn("+ Novo",showCreate,"cc-primary");host.append(searchButton,newButton);
 const normalize=x=>String(x||"").normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
@@ -78,7 +90,7 @@ async function showSearch(){
 function showCreate(){
  if(!permitted())return;create.replaceChildren();const head=el("header",undefined,"cc-info-header");head.append(el("h2","Novo registo"),btn("Fechar",()=>create.close()));create.append(head);
  const go=(view,selector)=>{create.close();window.CaravelaControlApp.openView(view);document.querySelector(selector)?.click()};
- const items=[["Tarefa",()=>{create.close();window.CaravelaControlApp.openView("dashboard");emit("caravela-friendly-new-task")}],["Proposta de booking",()=>{create.close();emit("caravela-board-create-booking",{})}],["Contacto",()=>go("contacts","#cc-native-contacts-new")],["Compromisso",()=>go("agenda","#cc-view-agenda .cc-agenda-toolbar .cc-primary")],["Open call",()=>go("opportunities","#cc-view-opportunities .cc-primary")],["Campanha de imprensa",()=>go("press","#cc-view-press .cc-primary")]];
+ const items=[["Tarefa",()=>{create.close();window.CaravelaControlApp.openView("dashboard");emit("caravela-friendly-new-task")}],["Proposta de booking",()=>{create.close();emit("caravela-board-create-booking",{})}],["Contacto",()=>go("contacts","#cc-native-contacts-new")],["Compromisso",()=>go("agenda","#cc-view-agenda .cc-agenda-toolbar .cc-primary")],["Open call",()=>go("opportunities","#cc-view-opportunities .cc-primary")],["Campanha de imprensa",()=>go("press","#cc-view-press .cc-primary")],["Rascunhos de email",()=>{create.close();void openDraft()}]];
  for(const [label,fn] of items)create.append(btn(label,fn,"cc-global-result"));if(!create.open)create.showModal();
 }
 for(const ev of ["caravela-control-booking-updated","caravela-control-contacts-updated","caravela-control-agenda-updated","caravela-control-bridge-updated","caravela-control-manual-refresh"])window.addEventListener(ev,()=>{searchData=null;searchTime=0});

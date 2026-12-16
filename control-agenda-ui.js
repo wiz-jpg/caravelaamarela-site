@@ -32,7 +32,7 @@ const undated=make("details",undefined,"cc-work-details");
 const calendarNav=make("div",undefined,"cc-calendar-nav");
 const previous=make("button","‹ Anterior","cc-neutral"),next=make("button","Seguinte ›","cc-neutral"),jump=make("button","Hoje","cc-neutral"),monthTitle=make("strong","");
 for(const b of [previous,next,jump])b.type="button";calendarNav.append(previous,monthTitle,next,jump);
-let cursor=today().slice(0,7);
+let cursor=today().slice(0,7),initialCalendar=true;
 view.append(toolbar,legend,status,calendarNav,editor,list,undated);
 let bookings=[],manual=[],generation=0,loaded=false;
 const fmt=d=>new Intl.DateTimeFormat("pt-PT",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(d));
@@ -111,6 +111,7 @@ function draw(){
  calendarNav.hidden=layout.value==="list";
  if(layout.value!=="list"){
   const y=year.value;if(/^\d{4}$/.test(y)&&cursor.slice(0,4)!==y)cursor=y+"-01";
+  if(initialCalendar){initialCalendar=false;if(y==="upcoming"&&chosen.length&&!chosen.some(x=>x.date.slice(0,7)===cursor))cursor=chosen[0].date.slice(0,7)}
   const displayed=layout.value==="month"?new Intl.DateTimeFormat("pt-PT",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(cursor+"-01T12:00:00Z")):cursor.slice(0,4);
   monthTitle.textContent=displayed;
   if(layout.value==="month")list.append(monthGrid(cursor,chosen));
@@ -163,12 +164,12 @@ async function load(){
  }catch(e){if(version===generation){loaded=false;list.replaceChildren();status.textContent="Não foi possível consultar a agenda. "+String(e.message||e)}}
  finally{if(version===generation){refresh.disabled=false;add.disabled=false}}
 }
-function move(delta){const d=new Date(cursor+"-01T12:00:00Z");d.setUTCMonth(d.getUTCMonth()+delta*(layout.value==="annual"?12:1));cursor=d.toISOString().slice(0,7);if(/^\d{4}$/.test(year.value))year.value="all";draw()}
+function move(delta){const d=new Date(cursor+"-01T12:00:00Z");d.setUTCMonth(d.getUTCMonth()+delta*(layout.value==="annual"?12:1));cursor=d.toISOString().slice(0,7);year.value="all";draw()}
 previous.onclick=()=>move(-1);next.onclick=()=>move(1);jump.onclick=()=>{cursor=today().slice(0,7);year.value="upcoming";draw()};
 for(const el of [year,artist,kind,layout])el.onchange=draw;
 refresh.onclick=()=>void load();
 window.addEventListener("caravela-control-view-opened",e=>{if(e.detail?.view==="agenda")void load()});
 for(const event of ["caravela-control-booking-updated","caravela-control-agenda-updated","caravela-control-bridge-updated"])
  window.addEventListener(event,()=>{if(!view.hidden)void load();else loaded=false});
-window.addEventListener("caravela-control-signed-out",()=>{generation++;bookings=[];manual=[];loaded=false;list.replaceChildren();editor.replaceChildren();editor.hidden=true;status.textContent="Inicia sessão.";refresh.disabled=false;add.disabled=true});
+window.addEventListener("caravela-control-signed-out",()=>{generation++;bookings=[];manual=[];loaded=false;initialCalendar=true;cursor=today().slice(0,7);list.replaceChildren();editor.replaceChildren();editor.hidden=true;status.textContent="Inicia sessão.";refresh.disabled=false;add.disabled=true});
 })();

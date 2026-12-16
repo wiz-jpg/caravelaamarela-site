@@ -109,7 +109,7 @@ function render(){
  const heading=mk("div",undefined,"cc-overview-heading");heading.append(mk("h3","Próximos compromissos"),button("Agenda",()=>window.CaravelaControlApp?.openView("agenda")));calendar.append(heading);
  const events=overview.upcoming.filter(matchesArtist);
  for(const item of events.slice(0,5)){
-  const b=button("",()=>openSource(item),"cc-overview-event");
+  const b=button("",()=>window.CaravelaFriendly?window.CaravelaFriendly.open(item.kind,item.record,{source:()=>openSource(item)}):openSource(item),"cc-overview-event");
   b.append(mk("time",item.date.split("-").reverse().join("/")),mk("div",item.title+(item.artist?" · "+item.artist:"")+(item.label?" · "+item.label:"")),mk("span","›"));calendar.append(b);
  }
  if(!events.length)calendar.append(mk("p","Sem compromissos futuros registados.","cc-work-empty"));
@@ -155,7 +155,7 @@ function render(){
  const ch=mk("div",undefined,"cc-overview-heading");ch.append(mk("h3",compared?"Alterações desde a última consulta":"Atualizações dos últimos 7 dias"));changesPanel.append(ch);
  const changed=recentChanges.filter(matchesArtist);
  for(const r of changed.slice(0,6)){
-  const row=button("",()=>r.kind==="work_items"?edit({...r.record,kind:"work_items",overlay:r.record}):openSource(r),"cc-overview-event");
+  const row=button("",()=>window.CaravelaFriendly?window.CaravelaFriendly.open(r.kind,r.record,{edit:r.kind==="work_items"?()=>edit({...r.record,kind:"work_items",overlay:r.record}):undefined,source:()=>openSource(r)}):r.kind==="work_items"?edit({...r.record,kind:"work_items",overlay:r.record}):openSource(r),"cc-overview-event");
   row.append(mk("div",r.title+" · "+r.change),mk("small",fmtTime(r.updated_ms)));changesPanel.append(row);
  }
  if(!changed.length)changesPanel.append(mk("p",unavailable.length?"Verificação parcial; consulta as áreas indisponíveis.":"Sem alterações detetadas nos registos consultados.","cc-work-empty"));
@@ -225,6 +225,7 @@ function edit(r,intent=""){
  };
  modal.append(form);if(!modal.open)modal.showModal();
 }
+window.addEventListener("caravela-friendly-edit-task",e=>{if(e.detail?.record?.id)edit({...e.detail.record,kind:"work_items",overlay:e.detail.record})});
 window.addEventListener("caravela-friendly-new-task",()=>edit({kind:"work_items",title:"",status:"action",priority:"medium",channel:"other"}));
 window.addEventListener("caravela-work-mail",async e=>{
  const t=e.detail?.task;if(!t)return;

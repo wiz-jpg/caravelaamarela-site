@@ -40,7 +40,7 @@ test("action choices are named and decisions continue to be manual",()=>{
 
 test("Preview loads cache-busted current assets and never modifies main",()=>{
  const html=get("crm-control.html");
- assert.match(html,/control-native-ui\.js\?v=20261216friendly1/);
+ assert.match(html,/control-native-ui\.js\?v=20261216friendly2/);
  assert.match(html,/control-review-tasks-ui\.js\?v=20261211overview2/);
  assert.match(html,/control-native\.css\?v=20261016focus1/);
  assert.doesNotMatch(html,/control-mail-drafts-ui\.js\?/);
@@ -357,7 +357,7 @@ test("workspace navigation always resets the previous view scroll",()=>{
 test("v4 loads isolated stylesheet and agenda assets; agenda route is restricted to managers",()=>{
  const html=get("crm-control.html"),app=get("control-app.js"),agenda=get("control-agenda-ui.js");
  assert.match(html,/control-v4\.css\?v=20261211triage1/);
- assert.match(html,/control-agenda-ui\.js\?v=20261216friendly1/);
+ assert.match(html,/control-agenda-ui\.js\?v=20261216friendly2/);
  assert.match(app,/data-view="agenda" data-min-role="manager"/);
  assert.match(agenda,/t\.request\("booking","GET"\)/);
  assert.doesNotMatch(agenda,/request\("booking","(?:POST|PATCH|DELETE)"\)/);

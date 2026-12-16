@@ -239,7 +239,7 @@ async function load(kind){
   if(!response.ok||!data.ok)throw Error(data.error||"Erro "+response.status);
   state.saved[kind]=data.records||[];
   if(kind==="contacts")updateGeoFilters();
-  render(kind);renderDashboard();
+  render(kind);if(kind==="booking"&&!contactView.hidden)render("contacts");renderDashboard();
   status.textContent="Registos operacionais guardados no D1 · histórico original preservado.";
   status.classList.remove("error");
  }catch(error){
@@ -274,7 +274,10 @@ function build(kind,heading){
   const sort=make("select");sort.setAttribute("aria-label","Ordenar contactos");for(const [v,label] of [["name","Nome A–Z"],["country","País"],["city","Localidade"],["kind","Tipo"]]){const opt=make("option",label);opt.value=v;sort.append(opt)}
   sort.onchange=()=>{contactSort=sort.value;render("contacts")};
   tableBtn.onclick=()=>{contactLayout="table";tableBtn.setAttribute("aria-pressed","true");cardsBtn.setAttribute("aria-pressed","false");render("contacts")};cardsBtn.onclick=()=>{contactLayout="cards";tableBtn.setAttribute("aria-pressed","false");cardsBtn.setAttribute("aria-pressed","true");render("contacts")};
-  layouts.append(tableBtn,cardsBtn,sort);geo.after(layouts);
+  const project=make("select");project.id="cc-contact-project";project.setAttribute("aria-label","Artista no booking");for(const [v,label] of [["all","Todos os projetos"],["WILDCHAINS","WILDCHAINS"],["Devil of a Woman","Devil of a Woman"]]){const opt=make("option",label);opt.value=v;project.append(opt)}
+  const bookingState=make("select");bookingState.id="cc-contact-booking-state";bookingState.setAttribute("aria-label","Estado de booking");for(const [v,label] of [["all","Todos os estados"],["research","Por contactar"],["followup","Follow-up devido"],["waiting","A aguardar resposta"],["negotiating","Em negociação"],["confirmed","Confirmados"],["none","Sem booking associado"]]){const opt=make("option",label);opt.value=v;bookingState.append(opt)}
+  project.onchange=bookingState.onchange=()=>render("contacts");
+  layouts.append(tableBtn,cardsBtn,sort,project,bookingState);geo.after(layouts);
   const basket=make("section",undefined,"cc-contact-basket");
   basket.innerHTML='<div class="cc-basket-head"><div><strong>Seleção para mail merge</strong>'+
     '<p>Seleciona entidades com as caixas. O CSV de envio só inclui emails de fichas autorizadas, sem bloqueios nem caixas partilhadas.</p></div>'+
@@ -357,11 +360,18 @@ function contactCards(rows){
   return row;
  });
 }
+function relatedBookings(c,project="all"){
+ const mail=new Set((c.emails||[]).map(lower));return get("booking").filter(b=>(b.contact_id===c.id||mail.has(lower(b.contact_email))&&!!b.contact_email)&&(project==="all"||lower(b.artist).includes(lower(project))||lower(b.artist)==="ambos"));
+}
+function contactBookingState(b){const stamp=localToday();if(b.stage==="confirmed")return "confirmed";if(["negotiating","reply_reported","sent_verified","contact_reported"].includes(b.stage)&&b.due_date&&b.due_date<=stamp)return "followup";if(["negotiating","reply_reported"].includes(b.stage))return "negotiating";if(["sent_verified","contact_reported"].includes(b.stage))return "waiting";if(["research","draft"].includes(b.stage))return "research";return "closed"}
 function filtered(kind){
  const term=lower($("cc-native-"+kind+"-search").value);
  const filter=$("cc-native-"+kind+"-filter").value;
  const selected=nativeRows(kind).filter(r=>{
   if(kind==="contacts"){
+   const project=$("cc-contact-project")?.value||"all",bs=$("cc-contact-booking-state")?.value||"all",related=relatedBookings(r,project);
+   if(project!=="all"&&!related.length)return false;
+   if(bs==="none"?related.length>0:bs!=="all"&&!related.some(b=>contactBookingState(b)===bs))return false;
    if(["window_open","window_soon","window_missing"].includes(filter)){
      const w=windowInfo(r);
      if(filter==="window_open"&&!(w.status==="open"&&isWindowEligible(r)))return false;
@@ -532,8 +542,11 @@ function render(kind){
    const row=make("tr"),check=make("td");check.append(selectionCheckbox(r));row.append(check);
    const name=make("td");name.append(make("strong",r.name));if(r.next_step)name.append(make("small",r.next_step.slice(0,100)));row.append(name);
    row.append(make("td",choices.kind[r.kind]||r.kind),make("td",[r.city,r.country].filter(Boolean).join(", ")||"—"),make("td",suggestedChannel(r)?.email||"Por confirmar"));
-   const st=make("td");st.append(badge(r.contact_policy,"contacts"));row.append(st);
-   const act=make("td"),info=make("button","Info","cc-neutral");info.type="button";info.onclick=()=>window.CaravelaFriendly?window.CaravelaFriendly.open("contacts",r,{edit:()=>edit("contacts",r.__members?.find(x=>x.id===r.id)||r)}):edit("contacts",r);act.append(info);row.append(act);body.append(row);
+   const st=make("td"),related=relatedBookings(r,$("cc-contact-project")?.value||"all"),labels={confirmed:"Confirmado",followup:"Follow-up",waiting:"A aguardar",negotiating:"Em negociação",research:"Por contactar",closed:"Histórico"};
+   if(related.length){const states=[...new Set(related.map(contactBookingState))];st.append(make("strong",states.map(s=>labels[s]).join(" · ")))}
+   else st.append(make("small","Sem booking associado"));
+   st.append(badge(r.contact_policy,"contacts"));row.append(st);
+   const act=make("td"),info=make("button","Info","cc-neutral");info.type="button";info.onclick=()=>window.CaravelaFriendly?window.CaravelaFriendly.open("contacts",r,{related:relatedBookings(r),edit:()=>edit("contacts",r.__members?.find(x=>x.id===r.id)||r)}):edit("contacts",r);act.append(info);row.append(act);body.append(row);
   }
   table.append(body);scroll.append(table);list.append(scroll);$("cc-native-contacts-more").hidden=all.length<=limit;return;
  }
@@ -1755,9 +1768,12 @@ window.addEventListener("caravela-auto-review-open",event=>{
     " · "+(item.reason||"")+" · ação histórica "+(item.action_id||"")
  });
 });
-window.addEventListener("caravela-board-open-contact",event=>{
- const row=contactRows().find(x=>x.id===event.detail?.id);
- if(row){window.CaravelaControlApp?.openView("contacts");edit("contacts",row)}
+window.addEventListener("caravela-board-open-contact",async event=>{
+ const id=event.detail?.id;if(!id)return;
+ window.CaravelaControlApp?.openView("contacts");
+ let row=contactRows().find(x=>x.id===id);
+ if(!row){await Promise.all([loadArchive(),load("contacts")]);row=contactRows().find(x=>x.id===id)}
+ if(row&&window.CaravelaControlSession?.authenticated)edit("contacts",row)
 });
 window.addEventListener("caravela-board-research-contact",event=>{
  const d=event.detail||{};
@@ -1786,7 +1802,7 @@ bookingView.querySelector(".cc-panel-head")?.after(colorLegend());
 function onOpened(event){
  const view=event.detail?.view;
  if(view==="contacts"||view==="booking"){
-  loadArchive();load(view==="contacts"?"contacts":"booking");
+  loadArchive();load(view==="contacts"?"contacts":"booking");if(view==="contacts")void load("booking");
   if(view==="booking")renderHistory();
  } else if(view==="dashboard"){loadArchive();load("contacts");load("booking");void loadPartnerTasks();void loadFinanceTasks()}
 }

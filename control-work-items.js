@@ -10,14 +10,16 @@ export function validateWorkItem(input){
   if(typeof x!=="string"||x.length>max)return null;
   r[key]=x.trim();
  }
- if(!r.title||!r.next_step||!date(r.due_date)||!["action","waiting","decision","done"].includes(input.status)||!["high","medium","low"].includes(input.priority))return null;
+ if(!r.title||!r.next_step||!date(r.due_date)||!["action","waiting","decision","done","cancelled"].includes(input.status)||!["high","medium","low"].includes(input.priority))return null;
  if(input.status==="waiting"&&!r.due_date)return null;
  if(r.source_ref&&(!SOURCE.test(r.source_ref)||r.source_ref!==r.source_ref.toLowerCase()))return null;
  if(r.source_ref&&!r.source_ref.startsWith("gmail:")&&!r.source_version)return null;
  if(r.source_ref.startsWith("gmail:")&&!r.evidence_reference.startsWith("https://mail.google.com/"))return null;
- if(input.status==="done"&&!r.notes)return null;
+ if(["done","cancelled"].includes(input.status)&&!r.notes)return null;
+ const resolution=input.resolution??"";
+ if(!["","action_only"].includes(resolution)||resolution&& !["done","cancelled"].includes(input.status))return null;
  if(!["","email","phone","whatsapp","meeting","other"].includes(r.channel))return null;
- return {...r,status:input.status,priority:input.priority};
+ return {...r,status:input.status,priority:input.priority,resolution};
 }
 export async function workItemId(ref){
  if(!SOURCE.test(ref))throw Error("invalid_work_source");

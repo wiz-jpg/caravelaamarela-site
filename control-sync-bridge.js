@@ -116,7 +116,7 @@ export function prepare(row,state){
  }
  if(found)return result("preserved","record_exists");
  if(k==="work_items"){
-   if(row.op!=="create"||!/^gmail:/.test(r.source_ref||"")||r.status==="done")return result("review","sensitive_change_requires_human");
+   if(row.op!=="create"||!/^gmail:/.test(r.source_ref||"")||["done","cancelled"].includes(r.status))return result("review","sensitive_change_requires_human");
    if(all.some(x=>x.source_ref===r.source_ref))return result("review","existing_record_differs");
    return validateNative(k,r)?result("apply","new_record",r):result("review","invalid_native_record");
  }

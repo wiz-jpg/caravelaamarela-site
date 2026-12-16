@@ -21,9 +21,9 @@
     '<button type="button" data-view="booking" data-min-role="manager"><span class="cc-nav-symbol">◇</span><span class="cc-nav-text">Booking</span></button>' +
     '<button type="button" data-view="agenda" data-min-role="manager"><span class="cc-nav-symbol">▦</span><span class="cc-nav-text">Agenda</span></button>' +
     '<button type="button" data-view="press" data-min-role="manager"><span class="cc-nav-symbol">▤</span><span class="cc-nav-text">Imprensa</span></button>' +
-    '<button type="button" data-view="opportunities" data-min-role="manager"><span class="cc-nav-symbol">⌕</span><span class="cc-nav-text">Oportunidades</span></button>' +
+    '<button type="button" data-view="opportunities" data-min-role="manager"><span class="cc-nav-symbol">⌕</span><span class="cc-nav-text">Open calls</span></button>' +
     '<details class="cc-nav-more" data-min-role="manager"><summary><span class="cc-nav-symbol">◎</span><span class="cc-nav-text">Mais ferramentas</span></summary>' +
-    '<button type="button" data-view="contacts" data-min-role="manager"><span class="cc-nav-symbol">✉</span><span class="cc-nav-text">Correspondência</span></button>' +
+    '<button type="button" data-view="contacts" data-min-role="manager"><span class="cc-nav-symbol">✉</span><span class="cc-nav-text">Contactos e emails</span></button>' +
     '<button type="button" data-view="other-contacts" data-min-role="manager"><span class="cc-nav-symbol">▣</span><span class="cc-nav-text">Rede de contactos</span></button>' +
     '<button type="button" data-view="partnerships" data-min-role="manager"><span class="cc-nav-symbol">◎</span><span class="cc-nav-text">Parcerias</span></button>' +
     '<button type="button" data-view="finance" data-min-role="manager"><span class="cc-nav-symbol">€</span><span class="cc-nav-text">Finanças</span></button>' +
@@ -64,7 +64,7 @@
     ["contacts", "Correspondência", "Histórico de contactos e assuntos em acompanhamento."],
     ["booking", "Booking", "Propostas, negociações, concertos e campanhas de contacto."],
     ["agenda", "Agenda", "Concertos, compromissos e indisponibilidades registadas."],
-    ["opportunities", "Oportunidades", "Candidaturas, apoios e oportunidades com prazo e próximo passo."],
+    ["opportunities", "Open calls", "Candidaturas, apoios e oportunidades com prazo e próximo passo."],
     ["artists", "Artistas", "Projetos, condições e histórico das fichas originais."],
     ["finance", "Finanças", "Comissões, serviços, despesas e valores a receber — apenas movimentos registados."],
     ["partnerships", "Parcerias", "Marcas, entidades e parceiros estratégicos: histórico, propostas, evidência e próximos passos."],

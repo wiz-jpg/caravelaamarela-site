@@ -137,3 +137,21 @@
 #control-app .cc-campaign-select div{min-width:0;flex:1}
 #control-app .cc-campaign-panel input,#control-app .cc-campaign-panel select{min-height:44px}
 @media(max-width:699px){#control-app .cc-mobile-nav{grid-template-columns:repeat(6,minmax(0,1fr))}#control-app .cc-mobile-nav button small{font-size:10px}#control-app .cc-overview-changes .cc-overview-event small{white-space:normal}}
+
+#control-app .cc-daily-shortcuts{margin:8px 0 16px}
+#control-app .cc-task-actions{flex-wrap:wrap;max-width:100%}
+#control-app .cc-task-complete{background:#284e3b;color:#d4f7dc;border:1px solid #609a79}
+#control-app .cc-task-cancel{background:transparent;color:#e4b7b7;border:1px solid #74545a}
+#control-app input[data-cc-selection]{width:20px;height:20px;min-width:20px;accent-color:#e9c462;cursor:pointer}
+#control-app .cc-selection-bar{position:fixed;z-index:91;bottom:15px;left:50%;transform:translateX(-50%);max-width:95vw;width:max-content;background:#202b3b;border:1px solid #63758d;box-shadow:0 6px 24px #0008;border-radius:12px;padding:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#control-app .cc-selection-bar[hidden]{display:none}
+#control-app .cc-selection-bar small{flex-basis:100%;color:#e6d9a1}
+#control-app .cc-agenda-legend{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+#control-app .cc-agenda-legend span{border-left:4px solid;padding:5px 8px;background:#1c2431;border-radius:4px;font-size:12px}
+#control-app .cc-agenda-legend [data-commitment=confirmed]{border-color:#86d3aa}
+#control-app .cc-agenda-legend [data-commitment=provisional]{border-color:#e9c462}
+#control-app .cc-agenda-legend [data-commitment=professional]{border-color:#91bdf5}
+#control-app .cc-agenda-legend [data-commitment=deadline]{border-color:#c3a9f4}
+#control-app .cc-agenda-legend [data-commitment=unavailable]{border-color:#ed8e8e}
+@media(min-width:700px){#control-app .cc-task-actions{max-width:340px;justify-content:flex-end}}
+@media(max-width:699px){#control-app .cc-selection-bar{bottom:calc(68px + env(safe-area-inset-bottom));width:95vw}#control-app .cc-task-actions button{flex:1 1 43%}}

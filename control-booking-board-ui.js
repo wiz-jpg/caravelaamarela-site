@@ -20,7 +20,7 @@
  const refresh=el("button","Recarregar dados","cc-neutral");refresh.type="button";
  refresh.hidden=true;
  const modeBar=el("div",undefined,"cc-phase-tabs");modeBar.setAttribute("role","group");modeBar.setAttribute("aria-label","Fase do booking");
- const modes=[["ongoing","Em curso"],["contact","Por contactar"],["confirmed","Confirmados"],["campaigns","Campanhas"],["planning","Planeamento e histórico"],["search","Pesquisar festivais"]];
+ const modes=[["ongoing","Em curso"],["contact","Sítios a contactar"],["confirmed","Confirmados"],["campaigns","Campanhas"],["planning","Planeamento e histórico"],["search","Pesquisar festivais"]];
  let mode="ongoing";
  const modeButtons=new Map();
  for(const [key,label] of modes){const button=el("button",label,"cc-neutral");button.type="button";
@@ -69,6 +69,8 @@
   const card=el("article",undefined,"cc-board-item "+(r?"cc-board-real":"cc-board-candidate")+
    (item.past&&key==="confirmed"?" cc-board-past":""));
   const title=el("strong",item.announcement?.title||c?.name||r?.contact_name||"Entidade por confirmar","cc-board-item-title");
+  const linked=c||allContacts.find(x=>r?.contact_id&&x.id===r.contact_id);
+  if(linked?.id&&window.CaravelaContactSelection)card.append(window.CaravelaContactSelection.checkbox(linked));
   card.append(title,el("span",rowArtists(item),"cc-board-artist"));
   const event=r?.subject||"",location=item.locality||"Local por confirmar";
   if(event)card.append(el("small",event));
@@ -86,7 +88,7 @@
   }
   if(r){
    const date=r.event_date||"";
-   if(date)card.append(el("small",(item.past&&key==="confirmed"?"Já realizado: ":"Concerto: ")+date));
+   if(date)card.append(el("small",(item.past&&key==="confirmed"?"Já realizado: ":"Concerto: ")+date+(r.event_end_date&&r.event_end_date!==date?" a "+r.event_end_date:"")));
    if(["ongoing","planning","suggestions"].includes(key)&&r.next_step)
     card.append(el("p",r.next_step,"cc-board-action-label"));
    if(r.due_date&&["ongoing","planning","suggestions"].includes(key))
@@ -276,13 +278,24 @@
     for(const [kind,label,group] of allGroups)if(matchesType(kind))showRows(body,label+" · seguimentos do histórico",itemsIn(group,["ongoing"]).filter(x=>!x.item.record),{fold:true});
   }
   if(mode==="contact"){
-    showRows(body,"Propostas por preparar",allBookings.filter(r=>["draft","research"].includes(r.stage)&&(r.booking_year||r.event_date?.slice(0,4))===String(year)).map(record=>({item:{record,artists:api.artists(record.artist),type:record.booking_category,locality:"",past:false},key:"ongoing"})).filter(x=>matchesType(x.item.record.booking_category==="unknown"?"other":x.item.record.booking_category)));
+    showRows(body,"Sítios com propostas por preparar",allBookings.filter(r=>["draft","research"].includes(r.stage)&&(r.booking_year||r.event_date?.slice(0,4))===String(year)).map(record=>({item:{record,artists:api.artists(record.artist),type:record.booking_category,locality:"",past:false},key:"ongoing"})).filter(x=>matchesType(x.item.record.booking_category==="unknown"?"other":x.item.record.booking_category)));
     for(const [kind,label,group] of allGroups)if(matchesType(kind)){
       if(kind==="festival"){
         showRows(body,"Festivais · janela atual",itemsIn(group,["now"]));
         showRows(body,"Festivais · janela ultrapassada",itemsIn(group,["late"]),{fold:true});
+        showRows(body,"Festivais · próximos períodos",itemsIn(group,["soon"]),{fold:true});
+        showRows(body,"Festivais · datas de contacto por investigar",itemsIn(group,["planning"]),{fold:true});
       }else showRows(body,"Salas a avaliar",itemsIn(group,["suggestions"]).filter(x=>!x.item.record||x.item.record.stage==="draft"||x.item.record.stage==="research"));
     }
+  }
+  if(mode==="contact"){
+    const promoterCandidates=result.promoter.filter(x=>{
+      const c=x.contact;
+      if(!c||c.contact_policy==="blocked"||c.source_suppressed||c.source_shared_email||c.canonical_id)return false;
+      if(allActions.some(a=>(a.matched_entity_id===c.id||(c.emails||[]).some(e=>String(e).toLowerCase()===String(a.email||"").toLowerCase()))&&(a.no_outreach||a.contact_policy==="blocked")))return false;
+      return !allBookings.some(r=>(r.contact_id===c.id||(c.emails||[]).some(e=>String(e).toLowerCase()===String(r.contact_email||"").toLowerCase()))&&(r.booking_year||r.event_date?.slice(0,4)||String(year))===String(year)&&!["research","draft"].includes(r.stage));
+    });
+    if(matchesType("other"))showRows(body,"Promotores a avaliar",promoterCandidates.map(item=>({item:{...item,artists:item.artists?.length?item.artists:["WILDCHAINS","Devil of a Woman"]},key:"suggestions"})),{fold:true});
   }
   if(mode==="confirmed"){
     const closed=[];
@@ -317,6 +330,7 @@
       promoterList.replaceChildren();
       for(const item of matches.slice(0,40)){
         const c=item.contact,card=el("article",undefined,"cc-board-item cc-board-candidate");
+        if(window.CaravelaContactSelection)card.append(window.CaravelaContactSelection.checkbox(c));
         card.append(el("strong",c.name),el("small",item.locality||"Local por confirmar"));
         if(c.contact_policy==="blocked"||c.source_suppressed||c.source_shared_email)card.append(el("small","Contacto condicionado"));
         const open=el("button","Abrir ficha","cc-neutral");open.type="button";

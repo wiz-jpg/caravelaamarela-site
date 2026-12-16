@@ -21,8 +21,9 @@ if(contacts){
   emailButton.setAttribute("aria-pressed",String(isMail));contactButton.setAttribute("aria-pressed",String(!isMail));
  };
  emailButton.onclick=()=>showContacts("mail");contactButton.onclick=()=>showContacts("directory");
- tabs.append(emailButton,contactButton);contacts.append(tabs,mail,directory);showContacts("mail");
- window.addEventListener("caravela-control-view-opened",e=>{if(e.detail?.view==="contacts")showContacts("mail")});
+ tabs.append(emailButton,contactButton);contacts.append(tabs,mail,directory);showContacts("directory");
+ window.addEventListener("caravela-control-view-opened",e=>{if(e.detail?.view==="contacts")showContacts("directory")});
+ window.addEventListener("caravela-mail-focus",()=>showContacts("mail"));
 }
 if(sources){
  const head=sources.querySelector(".cc-panel-head"),status=sources.querySelector("#cc-live-ops");

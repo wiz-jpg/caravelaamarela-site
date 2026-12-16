@@ -537,7 +537,7 @@ test("campaign export requires current allowed identity, records sent evidence w
  // The original schema may require other version fields; set only known test-safe values.
  for(const x of cols)if(x.notnull&&x.dflt_value==null&&!Object.hasOwn(row,x.name))row[x.name]=/INT/i.test(x.type)?0:"test";
  sqlite.prepare("INSERT INTO control_snapshots("+Object.keys(row).join(",")+") VALUES("+Object.keys(row).map(()=>"?").join(",")+")").run(...Object.values(row));
- sqlite.prepare("INSERT INTO control_snapshot_parts(snapshot_id,part_index,bytes,encoded,sha256) VALUES(?,?,?,?,?)").run(snap,0,bytes.length,btoa(String.fromCharCode(...bytes)),hash);
+ sqlite.prepare("INSERT INTO control_snapshot_parts(snapshot_id,part_index,bytes,encoded,sha256,created_ms) VALUES(?,?,?,?,?,?)").run(snap,0,bytes.length,btoa(String.fromCharCode(...bytes)),hash,Date.now());
  sqlite.prepare("INSERT INTO control_state(key,value,changed_ms) VALUES('active_snapshot',?,?)").run(snap,Date.now());
  const saved=await req("campaigns","POST",campaign);assert.equal(saved.status,201);const record=(await saved.json()).record;
  assert.equal((await req("campaigns","POST",{...campaign,id:crypto.randomUUID()})).status,409);

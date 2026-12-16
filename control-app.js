@@ -15,15 +15,15 @@
   const side = document.createElement("aside");
   side.className = "cc-sidebar";
   side.innerHTML =
-    '<div class="cc-logo"><span class="cc-mark">C</span><div><strong>CARAVELA<br>CONTROL</strong><small>Workspace privado</small></div></div>' +
+    '<div class="cc-logo"><span class="cc-mark">C</span><div><strong>CARAVELA<br>CONTROL</strong><small>Gestão da agência</small></div></div>' +
     '<nav class="cc-nav" aria-label="Navegação principal"><div class="cc-nav-label">Trabalho diário</div>' +
-    '<button type="button" data-view="dashboard"><span class="cc-nav-symbol">◫</span><span class="cc-nav-text">Visão geral</span></button>' +
+    '<button type="button" data-view="dashboard"><span class="cc-nav-symbol">◫</span><span class="cc-nav-text">Início</span></button>' +
     '<button type="button" data-view="booking" data-min-role="manager"><span class="cc-nav-symbol">◇</span><span class="cc-nav-text">Booking</span></button>' +
     '<button type="button" data-view="agenda" data-min-role="manager"><span class="cc-nav-symbol">▦</span><span class="cc-nav-text">Agenda</span></button>' +
+    '<button type="button" data-view="contacts" data-min-role="manager"><span class="cc-nav-symbol">▣</span><span class="cc-nav-text">Contactos</span></button>' +
     '<button type="button" data-view="press" data-min-role="manager"><span class="cc-nav-symbol">▤</span><span class="cc-nav-text">Imprensa</span></button>' +
     '<button type="button" data-view="opportunities" data-min-role="manager"><span class="cc-nav-symbol">⌕</span><span class="cc-nav-text">Open calls</span></button>' +
     '<details class="cc-nav-more" data-min-role="manager"><summary><span class="cc-nav-symbol">◎</span><span class="cc-nav-text">Mais ferramentas</span></summary>' +
-    '<button type="button" data-view="contacts" data-min-role="manager"><span class="cc-nav-symbol">✉</span><span class="cc-nav-text">Contactos e emails</span></button>' +
     '<button type="button" data-view="other-contacts" data-min-role="manager"><span class="cc-nav-symbol">▣</span><span class="cc-nav-text">Rede de contactos</span></button>' +
     '<button type="button" data-view="partnerships" data-min-role="manager"><span class="cc-nav-symbol">◎</span><span class="cc-nav-text">Parcerias</span></button>' +
     '<button type="button" data-view="finance" data-min-role="manager"><span class="cc-nav-symbol">€</span><span class="cc-nav-text">Finanças</span></button>' +
@@ -51,17 +51,17 @@
   top.className = "cc-topbar";
   top.innerHTML =
     '<div><small>Caravela Amarela</small><h1 id="cc-page-title">Início</h1></div>' +
-    '<div class="cc-top-meta"><span id="cc-today-label"></span></div>';
+    '<div class="cc-top-meta"><span id="cc-today-label"></span><div id="cc-global-actions"></div></div>';
   top.querySelector("#cc-today-label").textContent=new Intl.DateTimeFormat("pt-PT",{dateStyle:"long",timeZone:"Europe/Lisbon"}).format(new Date());
   main.prepend(top);
   const views = document.createElement("div");
   views.id = "cc-views";
   top.after(views);
   const viewInfo = [
-    ["dashboard", "Visão geral", ""],
+    ["dashboard", "Início", ""],
     ["press", "Imprensa", "Meios de comunicação, campanhas de lançamento e divulgação de concertos."],
     ["other-contacts", "Rede de contactos", "Artistas, agências, serviços e outras relações."],
-    ["contacts", "Correspondência", "Histórico de contactos e assuntos em acompanhamento."],
+    ["contacts", "Contactos", "Pesquisa, seleciona e consulta as entidades da agência. A correspondência está num separador próprio."],
     ["booking", "Booking", "Propostas, negociações, concertos e campanhas de contacto."],
     ["agenda", "Agenda", "Concertos, compromissos e indisponibilidades registadas."],
     ["opportunities", "Open calls", "Candidaturas, apoios e oportunidades com prazo e próximo passo."],

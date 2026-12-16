@@ -85,8 +85,8 @@ test("one-window Zoho workflow uses a single human-approved operation",()=>{
 test("year-based booking and opportunities dashboard assets are loaded",()=>{
  const html=get("crm-control.html"),app=get("control-app.js");
  assert.match(html,/control-booking-board\.js\?v=20261017closed3/);
- assert.match(html,/control-booking-board-ui\.js\?v=20261216actions2/);
- assert.match(html,/control-opportunities-ui\.js\?v=20261216agency2/);
+ assert.match(html,/control-booking-board-ui\.js\?v=20261216friendly1/);
+ assert.match(html,/control-opportunities-ui\.js\?v=20261216friendly1/);
  assert.match(app,/data-view="opportunities"/);
  assert.match(app,/\["opportunities", "Open calls"/);
  assert.match(get("control-native-ui.js"),/cc-booking-advanced/);
@@ -160,7 +160,7 @@ test("Booking reports the public agenda years and one-click access to actual Fec
  assert.match(ui,/Concertos já realizados/);
  assert.match(ui,/Não foi possível ler a agenda pública/);
  assert.match(ui,/Outros registos/);
- assert.match(html,/control-booking-board-ui\.js\?v=20261216actions2/);
+ assert.match(html,/control-booking-board-ui\.js\?v=20261216friendly1/);
 });
 
 
@@ -199,7 +199,7 @@ test("removing a native Other contact requires confirmation, verified server tom
  const html=get("crm-control.html"),ui=get("control-press-ui.js"),
   native=get("control-native-ui.js"),app=get("control-app.js");
  assert.match(html,/control-press-ui\.js\?v=20261216actions1/);
- assert.match(html,/control-app\.js\?v=20261216actions1/);
+ assert.match(html,/control-app\.js\?v=20261216friendly1/);
  assert.match(ui,/async function removeNativeContact\(c\)/);
  assert.match(ui,/!c\?\.revision\|\|c\.origin_id\|\|c\.historical/);
  assert.match(ui,/window\.confirm\(/);
@@ -303,7 +303,7 @@ test("empty drafts and static opportunity source catalogs are collapsed by defau
   "control-booking-board-ui.js","control-home-focus-ui.js",
   "control-auto-review-ui.js",
   "control-opportunities-ui.js","control-vault-ui.js"
- ])assert.match(html,new RegExp(asset.replaceAll(".","\\.")+"\\?v="+(asset==="control-home-focus-ui.js"?"20261211work2":asset==="control-booking-board-ui.js"?"20261216actions2":asset==="control-opportunities-ui.js"?"20261216agency2":asset==="control-vault-ui.js"?"20261216agency3":asset==="control-auto-review-ui.js"?"20261216agency2":"20261017workflow3")));
+ ])assert.match(html,new RegExp(asset.replaceAll(".","\\.")+"\\?v="+(asset==="control-home-focus-ui.js"?"20261211work2":asset==="control-booking-board-ui.js"?"20261216friendly1":asset==="control-opportunities-ui.js"?"20261216friendly1":asset==="control-vault-ui.js"?"20261216friendly1":asset==="control-auto-review-ui.js"?"20261216agency2":"20261017workflow3")));
 });
 test("live festival radar displays provider readiness and supports PT, ES, FR",()=>{
  const ui=get("control-booking-board-ui.js"),transport=get("control-vault-ui.js"),

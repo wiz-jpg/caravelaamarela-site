@@ -20,7 +20,7 @@
  const refresh=el("button","Recarregar dados","cc-neutral");refresh.type="button";
  refresh.hidden=true;
  const modeBar=el("div",undefined,"cc-phase-tabs");modeBar.setAttribute("role","group");modeBar.setAttribute("aria-label","Fase do booking");
- const modes=[["ongoing","Em curso"],["contact","Sítios a contactar"],["confirmed","Confirmados"],["campaigns","Campanhas"],["planning","Planeamento e histórico"],["search","Pesquisar festivais"]];
+ const modes=[["contact","Por contactar"],["followup","Follow-up"],["waiting","A aguardar resposta"],["ongoing","Em negociação"],["confirmed","Confirmados"],["campaigns","Campanhas"],["planning","Histórico"],["search","Pesquisar festivais"]];
  let mode="ongoing";
  const modeButtons=new Map();
  for(const [key,label] of modes){const button=el("button",label,"cc-neutral");button.type="button";
@@ -30,7 +30,7 @@
  for(const [key,label] of [["all","Todos"],["festival","Festivais"],["venue","Salas"],["other","Outros"]]){const opt=el("option",label);opt.value=key;typeFilter.append(opt)}
  typeLabel.append(typeFilter);
  const searchRow=el("div",undefined,"cc-phase-search");searchRow.append(query,typeLabel);
- const create=el("button","+ Oportunidade","cc-primary");create.type="button";
+ const create=el("button","+ Proposta","cc-primary");create.type="button";
  const body=el("div",undefined,"cc-booking-board-body"),status=el("p","","cc-lead");
  const publishedInfo=el("details",undefined,"cc-booking-public-source");
  const radar=el("section",undefined,"cc-booking-fit-radar");
@@ -75,6 +75,7 @@
   const event=r?.subject||"",location=item.locality||"Local por confirmar";
   if(event)card.append(el("small",event));
   if(item.locality)card.append(el("small",location));
+  if(r)card.dataset.bookingStage=r.stage;
   if(r)card.append(el("span",({research:"Por avaliar",draft:"Em preparação",contact_reported:"Envio por validar",sent_verified:"À espera de resposta",reply_reported:"Resposta por validar",negotiating:"Em negociação",confirmed:"Confirmado",declined:"Recusado",paused:"Em pausa",closed:"Encerrado"})[r.stage]||r.stage,"cc-record-state"));
   if(item.provisional||item.source_key&&!item.reviewed)
    card.append(el("span","Por validar","cc-board-inferred"));
@@ -93,8 +94,8 @@
     card.append(el("p",r.next_step,"cc-board-action-label"));
    if(r.due_date&&["ongoing","planning","suggestions"].includes(key))
     card.append(el("small","Próximo passo: "+r.due_date));
-   const b=el("button","Abrir oportunidade","cc-neutral");b.type="button";
-   b.onclick=()=>emit("caravela-board-open-booking",{record:r});card.append(b);
+   const b=el("button","Info","cc-neutral");b.type="button";
+   b.onclick=()=>window.CaravelaFriendly?window.CaravelaFriendly.open("booking",r,{edit:()=>emit("caravela-board-open-booking",{record:r})}):emit("caravela-board-open-booking",{record:r});card.append(b);
   }else{
    if(item.archive){
     card.append(el("small","Estado registado em AÇÕES: "+(item.archive.status||"desconhecido")));
@@ -263,7 +264,7 @@
     if(fold)section.addEventListener("toggle",()=>{if(section.open)draw()});
     else draw();
   }
-  if(mode==="ongoing"){
+  if(["ongoing","waiting","followup"].includes(mode)){
     // Native records are genuine work, including motoclubes and uncategorized
     // events. Historical leads remain separately available for verification.
     const real=[];
@@ -272,10 +273,16 @@
     }
     if(matchesType("other"))real.push(...other.filter(item=>item.record&&realStages.has(item.record.stage)).map(item=>({item,key:"ongoing"})));
     const distinct=[...new Map(real.map(x=>[x.item.record.id,x])).values()].sort(nativeOrder).map(x=>({...x,key:"ongoing"}));
-    showRows(body,"Em negociação · resposta recebida",distinct.filter(x=>["reply_reported","negotiating"].includes(x.item.record.stage)));
-    showRows(body,"Contactado · a aguardar",distinct.filter(x=>["contact_reported","sent_verified"].includes(x.item.record.stage)));
-    showRows(body,"Por contactar · em preparação",distinct.filter(x=>["draft","research"].includes(x.item.record.stage)),{fold:true});
-    for(const [kind,label,group] of allGroups)if(matchesType(kind))showRows(body,label+" · seguimentos do histórico",itemsIn(group,["ongoing"]).filter(x=>!x.item.record),{fold:true});
+    const stamp=today(),due=x=>!!x.item.record.due_date&&x.item.record.due_date<=stamp;
+    const sent=x=>["contact_reported","sent_verified"].includes(x.item.record.stage);
+    const negotiation=x=>["reply_reported","negotiating"].includes(x.item.record.stage);
+    if(mode==="ongoing")showRows(body,"Negociações em curso",distinct.filter(negotiation));
+    if(mode==="waiting")showRows(body,"A aguardar resposta",distinct.filter(x=>sent(x)&&!due(x)));
+    if(mode==="followup"){
+      showRows(body,"Contactos a acompanhar agora",distinct.filter(x=>(sent(x)||negotiation(x))&&due(x)));
+      showRows(body,"Contactos sem data de seguimento",distinct.filter(x=>sent(x)&&!x.item.record.due_date),{fold:true});
+      for(const [kind,label,group] of allGroups)if(matchesType(kind))showRows(body,label+" · histórico a rever",itemsIn(group,["ongoing"]).filter(x=>!x.item.record),{fold:true});
+    }
   }
   if(mode==="contact"){
     showRows(body,"Sítios com propostas por preparar",allBookings.filter(r=>["draft","research"].includes(r.stage)&&(r.booking_year||r.event_date?.slice(0,4))===String(year)).map(record=>({item:{record,artists:api.artists(record.artist),type:record.booking_category,locality:"",past:false},key:"ongoing"})).filter(x=>matchesType(x.item.record.booking_category==="unknown"?"other":x.item.record.booking_category)));

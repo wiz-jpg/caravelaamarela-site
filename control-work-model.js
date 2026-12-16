@@ -12,7 +12,7 @@
    const ref=kind+":"+r.id,base={source_ref:ref,source_version:String(r.revision??""),title:fields.title||r.title||r.name||r.contact_name||"Assunto",artist:fields.artist||r.artist||"",owner:r.owner||"",next_step:r.next_step||fields.next_step||"Definir próximo passo",due_date:fields.due_date??r.due_date??r.review_date??"",priority:r.priority==="high"||r.priority==="alta"?"high":"medium",status:fields.status||"action",channel:"",notes:"",evidence_reference:r.evidence_reference||"",kind,record:r};
    const overlay=overlays.get(ref);
    if(overlay){seen.add(ref);if(overlay.source_version===base.source_version)Object.assign(base,overlay,{kind,record:r,overlay});else Object.assign(base,{owner:overlay.owner||base.owner,status:"decision",next_step:"Registo alterado: rever próximo passo",overlay,stale:true})}
-   if(base.status==="done"&&["booking","finance","opportunities","partnerships"].includes(kind)){
+   if(base.status==="done"&&["booking","finance","opportunities","partnerships","campaigns"].includes(kind)){
     if(base.due_date&&base.due_date>today){base.status="waiting";base.next_step="Ação tratada · acompanhar novamente em "+base.due_date}
     else {base.status="decision";base.next_step="Ação tratada; definir o próximo passo ou atualizar o estado na origem"}
    }
@@ -29,6 +29,7 @@
   for(const r of data.press_plans||[])if(["planned","in_progress"].includes(r.status))add("press_plans",r,{next_step:"Preparar divulgação",due_date:r.review_date||r.event_date||"",status:"action"});
   for(const r of data.opportunities||[])if(activeOpportunity(r,today))add("opportunities",r,{due_date:r.status==="submitted"?(r.review_date||""):([r.review_date,r.deadline].filter(Boolean).sort()[0]||""),next_step:"Verificar elegibilidade e prazo",status:r.status==="submitted"?"waiting":"decision"});
   for(const r of data.contacts||[])if(r.review_date&&r.next_step&&!r.suppressed&&r.contact_policy!=="blocked"&&!r.canonical_id)add("contacts",r,{due_date:r.review_date,status:"action"});
+  for(const r of data.campaigns||[])if(r.status!=="closed")add("campaigns",r,{title:r.title,due_date:r.review_date||"",status:r.status==="sent_reported"?"waiting":"action",next_step:"Acompanhar campanha"});
   for(const r of data.partnerships||[])if(!["declined","closed","paused"].includes(r.stage)&&r.next_step)add("partnerships",r,{artist:({wildchains:"WILDCHAINS",devil:"Devil of a Woman",ambos:"Ambos",agencia:"Caravela Amarela"})[r.scope]||"",due_date:r.next_review_iso||"",status:r.stage==="sent_verified"?"waiting":"action"});
   for(const r of data.work_items||[]){
    if(!r.source_ref||/^gmail:/.test(r.source_ref))rows.push({...r,kind:"work_items",overlay:r});

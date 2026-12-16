@@ -31,11 +31,11 @@
    if(mode==="first"){
     if(related.some(b=>!["research","draft"].includes(b.stage)||b.last_contact_date))continue;
     if(matchingActions.some(a=>a.last_contact_iso||!["","por contactar","por avaliar"].includes(norm(a.status))))continue;
-    if(previous.length)continue;
+    if(previous.some(k=>k.status!=="closed"||k.sent_on))continue;
    }else if(mode==="followup"){
     const due=relevant.filter(b=>["sent_verified","contact_reported"].includes(b.stage)&&b.evidence_type==="sent_message"&&b.evidence_reference&&b.due_date&&b.due_date<=today&&b.last_contact_date);
     if(!due.length||related.some(b=>["sent_verified","contact_reported"].includes(b.stage)&&!due.includes(b)))continue;
-    if(previous.some(k=>k.mode==="followup"&&(k.status==="prepared"||!k.sent_on||due.some(b=>b.last_contact_date<=k.sent_on))))continue;
+    if(previous.some(k=>k.mode==="followup"&&(k.status==="prepared"||!!k.sent_on&&due.some(b=>b.last_contact_date<=k.sent_on))))continue;
    }else continue;
    result.push({id:c.id,email:primary,name:c.name,person:c.contact_person||(c.people||[]).find(p=>mail(p.email)===primary)?.name||"",city:c.city||"",country:c.country||"",kind:c.kind,artist,bookingCount:related.length});
   }
@@ -44,10 +44,10 @@
  function validate(x){
   if(!x||!["first","followup"].includes(x.mode)||!["prepared","sent_reported","closed"].includes(x.status)||!Array.isArray(x.recipients)||x.recipients.length<1||x.recipients.length>250)return null;
   const r={};
-  for(const [k,max] of Object.entries({title:180,artist:110,year:4,subject:180,next_step:400,notes:1600,sent_on:10,evidence_reference:450})){
+  for(const [k,max] of Object.entries({title:180,artist:110,year:4,subject:180,next_step:400,notes:1600,sent_on:10,review_date:10,evidence_reference:450})){
    const v=x[k]??"";if(typeof v!=="string"||v.length>max)return null;r[k]=v.trim();
   }
-  if(!r.title||!r.artist||!/^20[2-9]\d$/.test(r.year)||!r.next_step||!date(r.sent_on)||x.status==="prepared"&&r.sent_on||x.status==="sent_reported"&&(!r.sent_on||!r.evidence_reference))return null;
+  if(!r.title||!r.artist||!/^20[2-9]\d$/.test(r.year)||!r.next_step||!date(r.sent_on)||!date(r.review_date)||x.status==="prepared"&&r.sent_on||x.status==="sent_reported"&&(!r.sent_on||!r.evidence_reference||!r.review_date||r.review_date<r.sent_on))return null;
   const seen=new Set(),emails=new Set(),recipients=[];
   for(const p of x.recipients){const email=mail(p?.email);if(!id(p?.id)||!addr(email)||email.length>254||seen.has(p.id)||emails.has(email))return null;seen.add(p.id);emails.add(email);recipients.push({id:p.id,email})}
   return {...r,mode:x.mode,status:x.status,recipients};

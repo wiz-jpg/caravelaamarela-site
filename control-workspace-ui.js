@@ -6,8 +6,8 @@ if(!root||!app||!model)return;
 const mk=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n};
 const button=(text,fn,cls="cc-neutral")=>{const b=mk("button",text,cls);b.type="button";b.onclick=fn;return b};
 const today=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Lisbon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-const labels={booking:"Booking",agenda:"Agenda",finance:"Finanças",press_plans:"Imprensa",opportunities:"Oportunidades",contacts:"Rede",partnerships:"Parcerias",work_items:"Tarefa",mail:"Email"};
-const views={booking:"booking",agenda:"agenda",finance:"finance",press_plans:"press",opportunities:"opportunities",contacts:"other-contacts",partnerships:"partnerships",mail:"contacts"};
+const labels={booking:"Booking",agenda:"Agenda",finance:"Finanças",press_plans:"Imprensa",opportunities:"Oportunidades",contacts:"Rede",partnerships:"Parcerias",work_items:"Tarefa",campaigns:"Campanha de booking",mail:"Email"};
+const views={booking:"booking",agenda:"agenda",finance:"finance",press_plans:"press",opportunities:"opportunities",contacts:"other-contacts",partnerships:"partnerships",campaigns:"booking",mail:"contacts"};
 const states={action:"A fazer",decision:"A decidir",waiting:"A aguardar",upcoming:"Planeado",done:"Tratado"};
 const workspace=mk("section",undefined,"cc-workspace-today"),bar=mk("div",undefined,"cc-work-top"),title=mk("div");
 const refreshButton=button("↻ Verificar e atualizar",()=>void manualRefresh(),"cc-primary");
@@ -66,6 +66,7 @@ function openSource(r){
  if(kind==="gmail"){if(/^https:\/\/mail\.google\.com\//.test(r.evidence_reference||""))window.open(r.evidence_reference,"_blank","noopener,noreferrer");return}
  if(kind==="mail"){window.CaravelaControlApp?.openView("contacts");window.dispatchEvent(new CustomEvent("caravela-mail-focus",{detail:{id:ref.split(":")[1],scope:r.source_current_status==="pending"?"assigned":"active"}}));return}
  if(views[kind])window.CaravelaControlApp?.openView(views[kind]);
+ if(kind==="campaigns")window.dispatchEvent(new CustomEvent("caravela-booking-phase",{detail:{phase:"campaigns"}}));
  if(kind==="booking"&&r.record?.id)window.dispatchEvent(new CustomEvent("caravela-board-open-booking",{detail:{record:r.record}}));
 }
 function render(){
@@ -141,7 +142,7 @@ async function load(force=false){
  if(!force&&loaded&&Date.now()-lastLoaded<5*60000)return;
  const gen=epoch;loading=true;notice.textContent="A consultar prioridades…";void refreshHealth();
  try{
-  const t=window.CaravelaNativeTransport,kinds=["booking","agenda","finance","opportunities","press_plans","contacts","work_items"];
+  const t=window.CaravelaNativeTransport,kinds=["booking","agenda","finance","opportunities","press_plans","contacts","work_items","campaigns"];
   const results=await Promise.allSettled([...kinds.map(k=>t.request(k)),window.CaravelaPartnershipTransport.request("GET"),window.CaravelaMailReviewTasks.list("active",0)]);
   if(gen!==epoch)return;
   const failed=[];const next={};
@@ -221,7 +222,7 @@ function syncNav(view){
 }
 window.addEventListener("caravela-control-view-opened",e=>{syncNav(e.detail?.view);if(e.detail?.view==="dashboard")void load()});
 window.addEventListener("caravela-control-authenticated",()=>{syncNav("dashboard");void load()});
-for(const event of ["caravela-control-booking-updated","caravela-control-contacts-updated","caravela-control-agenda-updated","caravela-control-bridge-updated"])window.addEventListener(event,()=>{lastLoaded=0;void load(true)});
+for(const event of ["caravela-control-booking-updated","caravela-control-contacts-updated","caravela-control-agenda-updated","caravela-control-bridge-updated","caravela-control-campaign-updated"])window.addEventListener(event,()=>{lastLoaded=0;void load(true)});
 window.addEventListener("caravela-control-signed-out",()=>{epoch++;data={};mail={};unavailable=[];loaded=false;lastLoaded=0;recentChanges=[];compared=false;refreshResult.textContent="";expanded=false;showHistory=false;filter="focus";artistFilter="all";query="";syncEpoch++;health.dataset.state="attention";health.textContent="Sessão terminada";modal.close();menu.close();render()});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!root.hidden)void load()});
 // No timer-driven data refresh. Opening the dashboard or returning to the tab

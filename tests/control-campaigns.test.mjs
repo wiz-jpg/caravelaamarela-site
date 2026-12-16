@@ -34,7 +34,7 @@ test("native campaign record does not permit unproved sent status or duplicate m
  const r={title:"Campaign",artist:"WILDCHAINS",year:"2027",mode:"first",status:"prepared",next_step:"Review",recipients:[{id,email}]};
  assert.ok(validateNative("campaigns",r));
  assert.equal(validateNative("campaigns",{...r,status:"sent_reported"}),null);
- assert.ok(validateNative("campaigns",{...r,status:"sent_reported",sent_on:"2026-12-16",evidence_reference:"Zoho sent"}));
+ assert.ok(validateNative("campaigns",{...r,status:"sent_reported",sent_on:"2026-12-16",review_date:"2026-12-30",evidence_reference:"Zoho sent"}));
  assert.equal(validateNative("campaigns",{...r,recipients:[{id,email},{id:id2,email}]}),null);
 });
 test("practical daily views and opportunity expiry are safe",()=>{

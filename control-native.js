@@ -469,6 +469,14 @@ function appendRevision(db,kind,id,record,actor,revision,mailReview=null){
       JSON.stringify({actor:actor||"legacy_admin",revision_event:eventId}),eventId);
   return {statements:[query,audit],eventId};
 }
+async function campaignCandidates(env,record,campaigns){
+  const [arch,nativeContacts,bookings]=await Promise.all([nativeArchive(env),listAll(env.ZOHO_DB,"contacts"),listAll(env.ZOHO_DB,"booking")]);
+  if(!arch.ok)throw Error("campaign_archive_unavailable");
+  const archive=await arch.json();if(!archive.active)throw Error("campaign_archive_unavailable");
+  const contacts=Campaign.mergeContacts(archive.contacts||[],nativeContacts);
+  const stamp=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Lisbon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  return Campaign.candidates({contacts,bookings,actions:archive.actions||[],campaigns,year:record.year,artist:record.artist,mode:record.mode,today:stamp,excludeCampaign:record.id||""});
+}
 export async function handleNative(request,env,url,route,{canRead=false,canWrite=false,actor="",mailReview=null,bridgeCreate=false}={}){
   if(!env.ZOHO_DB||!canRead)return fail("forbidden",403);
   const kind=route.slice("native/".length);
@@ -481,6 +489,16 @@ export async function handleNative(request,env,url,route,{canRead=false,canWrite
   if(request.method==="GET"){
     try{
       const rows=await listAll(env.ZOHO_DB,kind);
+      if(kind==="campaigns"&&url.searchParams.has("export_id")){
+        const id=url.searchParams.get("export_id"),record=rows.find(x=>x.id===id);
+        if(!UUID.test(id||"")||!record)return fail("campaign_not_found",404);
+        if(record.status!=="prepared")return fail("campaign_not_prepared",409);
+        const available=await campaignCandidates(env,record,rows);
+        const byId=new Map(available.map(x=>[x.id+"|"+x.email,x]));
+        const matching=record.recipients.map(x=>byId.get(x.id+"|"+x.email)).filter(Boolean);
+        if(matching.length!==record.recipients.length)return fail("campaign_recipient_changed",409);
+        return out({ok:true,csv:Campaign.csv(matching,{subject:record.subject}),count:matching.length});
+      }
       if(kind==="work_items"&&rows.some(x=>x.source_ref.startsWith("mail:"))){
         const ids=[...new Set(rows.filter(x=>x.source_ref.startsWith("mail:")).map(x=>x.source_ref.slice(5)))];
         // Normal agency workloads link only a few tasks; read those primary
@@ -582,6 +600,7 @@ export async function handleNative(request,env,url,route,{canRead=false,canWrite
     return fail("invalid_origin_reference",422);
   if(request.method==="POST"&&kind==="contacts"&&LEGACY_ID.test(id)&&record.origin_id!==id)
     return fail("invalid_origin_reference",422);
+  let campaignLease="";
   try{
     // Retry after an uncertain network response must never duplicate the booking.
     if(mailReview){
@@ -724,16 +743,22 @@ export async function handleNative(request,env,url,route,{canRead=false,canWrite
     if(kind==="campaigns"){
       if(request.method==="POST"){
         if(record.status!=="prepared")return fail("campaign_prepare_first",422);
-        const [arch,nativeContacts,bookings]=await Promise.all([nativeArchive(env),listAll(env.ZOHO_DB,"contacts"),listAll(env.ZOHO_DB,"booking")]);
-        if(!arch.ok)return fail("campaign_archive_unavailable",503);
-        const archive=await arch.json();if(!archive.active)return fail("campaign_archive_unavailable",409);
-        const contacts=Campaign.mergeContacts(archive.contacts||[],nativeContacts);
-        const stamp=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Lisbon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-        const allowed=Campaign.candidates({contacts,bookings,actions:archive.actions||[],campaigns:before,year:record.year,artist:record.artist,mode:record.mode,today:stamp});
+        const lease=crypto.randomUUID(),now=Date.now();
+        const lock=await env.ZOHO_DB.prepare("INSERT INTO control_state(key,value,changed_ms) VALUES('campaign_create_lock',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,changed_ms=excluded.changed_ms WHERE control_state.changed_ms<? RETURNING value").bind(lease,now,now-120000).first();
+        if(lock?.value!==lease)return fail("campaign_create_busy",409);
+        campaignLease=lease;
+        const latest=await listAll(env.ZOHO_DB,"campaigns");
+        const replay=latest.find(x=>x.id===id);
+        if(replay)return JSON.stringify(validateNative("campaigns",replay))===JSON.stringify(record)?out({ok:true,record:replay,already_applied:true,append_only:true}):fail("record_exists",409);
+        let allowed;
+        try{allowed=await campaignCandidates(env,record,latest)}catch{return fail("campaign_archive_unavailable",503)}
         const keys=new Set(allowed.map(x=>x.id+"|"+x.email));
         if(record.recipients.some(x=>!keys.has(x.id+"|"+x.email)))return fail("campaign_recipient_changed",409);
       }else{
         if(!found||JSON.stringify(found.recipients)!==JSON.stringify(record.recipients)||found.mode!==record.mode||found.year!==record.year||found.artist!==record.artist)return fail("campaign_membership_immutable",409);
+        const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Lisbon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+        if(record.sent_on&&record.sent_on>today)return fail("campaign_future_send",422);
+        if(found.sent_on&&(record.sent_on!==found.sent_on||record.evidence_reference!==found.evidence_reference))return fail("campaign_send_evidence_immutable",409);
         const transitions={prepared:["prepared","sent_reported","closed"],sent_reported:["sent_reported","closed"],closed:["closed"]};
         if(!transitions[found.status]?.includes(record.status))return fail("campaign_status_invalid",409);
       }
@@ -783,4 +808,5 @@ export async function handleNative(request,env,url,route,{canRead=false,canWrite
       ...(mailReview?{review_completed:true,message_id:mailReview.message_id}:{})},
       request.method==="POST"?201:200);
   }catch{return fail("native_storage_failed",503);}
+  finally{if(campaignLease)await env.ZOHO_DB.prepare("UPDATE control_state SET value='',changed_ms=0 WHERE key='campaign_create_lock' AND value=?").bind(campaignLease).run().catch(()=>{})}
 }

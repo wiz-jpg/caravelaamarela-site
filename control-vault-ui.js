@@ -148,6 +148,7 @@
     }
   };
   window.CaravelaNativeTransport={
+    campaignExport(id){if(!/^[a-f0-9-]{36}$/.test(id))throw Error("Campanha inválida.");return api("native/campaigns?export_id="+encodeURIComponent(id))},
     request(kind,method="GET",entry=null){
       if(!["contacts","booking","finance","opportunities","press_plans","booking_reviews","agenda","work_items","campaigns","archive","export"].includes(kind)||!["GET","POST","PATCH","DELETE"].includes(method)||
          (method==="DELETE"&&!["booking","contacts"].includes(kind))||

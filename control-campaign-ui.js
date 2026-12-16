@@ -7,8 +7,7 @@
  const today=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Lisbon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
  function field(parent,label,tag="input",initial=""){const wrap=el("label",label),node=el(tag);node.value=initial;wrap.append(node);parent.append(wrap);return node}
  async function native(method="GET",record){const r=await window.CaravelaNativeTransport.request("campaigns",method,record);const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||"Não foi possível guardar");return d}
- function download(rows,record){
-  const content=api.csv(rows,{subject:record.subject});
+ function download(content,record){
   const blob=new Blob([content],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=el("a");
   a.href=url;a.download="caravela-"+record.year+"-"+record.mode+"-"+record.id.slice(0,8)+".csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
  }
@@ -42,8 +41,8 @@
   const actions=el("div",undefined,"cc-work-row-actions");
   const save=btn("Guardar campanha preparada",async()=>{
    if(!selection.size||!title.value.trim())return;save.disabled=true;
-   const record={id:crypto.randomUUID(),title:title.value.trim(),year:String(context.year),artist:artist.value,mode:mode.value,subject:subject.value.trim(),status:"prepared",next_step:"Rever a personalização e os destinatários no Zoho; confirmar o envio efetivo.",notes:"",sent_on:"",evidence_reference:"",recipients:[...selection.values()].map(x=>({id:x.id,email:x.email}))};
-   try{const d=await native("POST",record);if(token!==generation)return;records=[d.record,...records];selection.clear();title.value="";feedback.textContent="Campanha guardada. Nenhum email enviado.";refreshList();drawSaved()}
+   const record={id:crypto.randomUUID(),title:title.value.trim(),year:String(context.year),artist:artist.value,mode:mode.value,subject:subject.value.trim(),status:"prepared",next_step:"Rever a personalização e os destinatários no Zoho; confirmar o envio efetivo.",notes:"",sent_on:"",review_date:"",evidence_reference:"",recipients:[...selection.values()].map(x=>({id:x.id,email:x.email}))};
+   try{const d=await native("POST",record);if(token!==generation)return;records=[d.record,...records];selection.clear();title.value="";feedback.textContent="Campanha guardada. Nenhum email enviado.";refreshList();drawSaved();window.dispatchEvent(new Event("caravela-control-campaign-updated"))}
    catch(e){feedback.textContent="Não foi possível guardar: "+e.message+". Recarrega o Booking se os dados mudaram."}finally{draw()}
   },"cc-primary");
   actions.append(btn("Selecionar resultados (até 250)",()=>{const q=query.value.toLowerCase().trim();for(const r of candidates.filter(x=>[x.name,x.email,x.city,x.country].join(" ").toLowerCase().includes(q))){if(selection.size>=250)break;selection.set(r.id,r)}draw()}),btn("Limpar seleção",()=>{selection.clear();draw()}),save);
@@ -59,13 +58,19 @@
     const current=context.bookings.filter(b=>record.recipients.some(x=>x.id===b.contact_id||x.email===String(b.contact_email||"").toLowerCase())&&(b.booking_year||b.event_date?.slice(0,4))===record.year&&api.matchesArtist(b.artist,record.artist));
     box.append(el("p",current.filter(b=>["sent_verified","contact_reported"].includes(b.stage)).length+" registos de envio · "+current.filter(b=>["reply_reported","negotiating","confirmed"].includes(b.stage)).length+" registos com resposta/negociação/confirmação. Indicadores das fichas, não recibos do Zoho.","cc-lead"));
     if(record.status==="prepared"){
-     const exportButton=btn("Exportar CSV para Zoho",()=>{if(matching.length!==record.recipients.length){feedback.textContent="A lista mudou. Revê as fichas; a exportação foi bloqueada.";return}download(matching,record)});
+     const exportButton=btn("Exportar CSV para Zoho",async()=>{exportButton.disabled=true;feedback.textContent="A revalidar destinatários…";try{
+      const response=await window.CaravelaNativeTransport.campaignExport(record.id),d=await response.json();
+      if(!response.ok||!d.ok||d.count!==record.recipients.length||typeof d.csv!=="string")throw Error(d.error||"Dados incompletos");
+      if(token!==generation||!panel.isConnected)return;download(d.csv,record);feedback.textContent="CSV exportado. Confirma o campo Para, personalização e histórico recente no Zoho antes de enviar.";
+     }catch(e){if(token===generation)feedback.textContent="Exportação bloqueada: "+e.message+". Revê as fichas ou prepara nova seleção."}finally{exportButton.disabled=false}});
      exportButton.disabled=matching.length!==record.recipients.length;box.append(exportButton);
      if(exportButton.disabled)box.append(el("p","Destinatários alterados ou restringidos: prepara uma nova seleção após validação.","cc-lead"));
      const sent=field(box,"Data de envio efetivo");sent.type="date";sent.value=today();
      const evidence=field(box,"Referência do envio no Zoho / Gmail");evidence.maxLength=450;
-     box.append(btn("Registar envio efetuado",async()=>{if(!sent.value||!evidence.value.trim()||sent.value>today()){feedback.textContent="Indica uma data de envio não futura e a referência.";return}await update(record,{status:"sent_reported",sent_on:sent.value,evidence_reference:evidence.value.trim(),next_step:"Acompanhar as respostas e follow-ups nas fichas de Booking."})}));
+     const review=field(box,"Voltar a acompanhar em");review.type="date";
+     box.append(btn("Registar envio efetuado",async()=>{if(!sent.value||!evidence.value.trim()||sent.value>today()||!review.value||review.value<sent.value){feedback.textContent="Indica data de envio, referência e data de acompanhamento.";return}await update(record,{status:"sent_reported",sent_on:sent.value,review_date:review.value,evidence_reference:evidence.value.trim(),next_step:"Acompanhar as respostas e follow-ups nas fichas de Booking."})}));
     }
+    if(record.status==="sent_reported")box.append(el("small","Rever em: "+record.review_date+" · Envio declarado em "+record.sent_on));
     if(record.status!=="closed")box.append(btn("Encerrar campanha",()=>{if(window.confirm("Encerrar esta campanha sem eliminar o histórico?"))void update(record,{status:"closed",next_step:"Campanha encerrada pela equipa."})}));
     const detail=el("details");detail.append(el("summary","Destinatários e estado nas fichas"));
     for(const r of record.recipients){const matches=current.filter(b=>b.contact_id===r.id||String(b.contact_email||"").toLowerCase()===r.email);detail.append(el("p",r.email+" · "+(matches.map(b=>b.contact_name+": "+({sent_verified:"Enviado",contact_reported:"Envio por validar",reply_reported:"Resposta por validar",negotiating:"Em negociação",confirmed:"Confirmado",declined:"Recusado",closed:"Encerrado",research:"Por avaliar",draft:"Em preparação"}[b.stage]||b.stage)).join(" / ")||"Sem ficha de booking associada")))}
@@ -74,7 +79,7 @@
    if(saved.children.length===1)saved.append(el("p","Nenhuma campanha guardada para este ano.","cc-lead"));
   }
   let changing=false;
-  async function update(record,fields){if(changing)return;changing=true;try{const d=await native("PATCH",{...record,...fields});if(token!==generation)return;records=records.map(x=>x.id===record.id?d.record:x);feedback.textContent="Estado atualizado. As negociações individuais não foram modificadas.";refreshList();drawSaved()}catch(e){feedback.textContent="Falha ao atualizar: "+e.message}finally{changing=false}}
+  async function update(record,fields){if(changing)return;changing=true;try{const d=await native("PATCH",{...record,...fields});if(token!==generation)return;records=records.map(x=>x.id===record.id?d.record:x);feedback.textContent="Estado atualizado. As negociações individuais não foram modificadas.";refreshList();drawSaved();window.dispatchEvent(new Event("caravela-control-campaign-updated"))}catch(e){feedback.textContent="Falha ao atualizar: "+e.message}finally{changing=false}}
   artist.onchange=refreshList;mode.onchange=refreshList;query.oninput=draw;title.oninput=()=>{save.disabled=!selection.size||!title.value.trim()};refreshList();drawSaved();
  }
  window.addEventListener("caravela-control-signed-out",()=>{generation++;previousSelection=null});

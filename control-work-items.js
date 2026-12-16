@@ -1,5 +1,5 @@
 /* Shared operational task validation and stable source identity. */
-const SOURCE=/^(?:booking|agenda|finance|press_plans|opportunities|partnerships|contacts):(?:[0-9a-f-]{36}|(?:festival|venue|promoter|press)_[a-f0-9]{22})$|^mail:\d{1,35}$|^gmail:[a-f0-9]{8,40}$/i;
+const SOURCE=/^(?:booking|agenda|finance|press_plans|opportunities|partnerships|contacts|campaigns):(?:[0-9a-f-]{36}|(?:festival|venue|promoter|press)_[a-f0-9]{22})$|^mail:\d{1,35}$|^gmail:[a-f0-9]{8,40}$/i;
 const DAY=/^\d{4}-\d{2}-\d{2}$/;
 function date(x){return !x||DAY.test(x)&&Number.isFinite(Date.parse(x+"T00:00:00Z"))&&new Date(x+"T00:00:00Z").toISOString().slice(0,10)===x}
 export function validateWorkItem(input){

@@ -153,7 +153,7 @@ function render(){
  if(!changed.length)changesPanel.append(mk("p",unavailable.length?"Verificação parcial; consulta as áreas indisponíveis.":"Sem alterações detetadas nos registos consultados.","cc-work-empty"));
  const pending=mail.counts?.pending;
  if(mail.ok&&pending){follow.append(button("Respostas recentes por verificar ("+pending+")",()=>{window.CaravelaControlApp?.openView("contacts");window.CaravelaPracticalUI?.showContacts("mail")}))}
- else if(!mail.ok)follow.append(button("Correspondência por consultar",()=>window.CaravelaControlApp?.openView("contacts")));
+ else if(!mail.ok)follow.append(button("Correspondência por consultar",()=>{window.CaravelaControlApp?.openView("contacts");window.CaravelaPracticalUI?.showContacts("mail")}));
 }
 async function load(force=false){
  if(!window.CaravelaControlSession?.authenticated||root.hidden)return;

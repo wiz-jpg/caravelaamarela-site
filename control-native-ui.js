@@ -422,16 +422,16 @@ const action=(title,fn)=>{const b=make("button",title,"cc-neutral");b.type="butt
 const sharedProject=make("select");sharedProject.setAttribute("aria-label","Artista da seleção");for(const value of ["WILDCHAINS","Devil of a Woman","WILDCHAINS + Devil of a Woman","Caravela Amarela"]){const option=make("option",value);option.value=value;sharedProject.append(option)}
 sharedBar.append(sharedCount,sharedProject,action("CSV para Zoho",()=>void freshExport(false)),action("CSV para revisão",()=>void freshExport(true)),action("Limpar",()=>{mergeSelection.clear();sharedStatus.textContent="";renderBasket()}),sharedStatus);
 document.getElementById("control-app")?.append(sharedBar);
-let exportBusy=false;
+let exportBusy=false,selectionEpoch=0;
 async function freshExport(review){
  if(exportBusy||!mergeSelection.size)return;
- exportBusy=true;sharedStatus.textContent="A confirmar contactos e restrições…";
+ const generation=selectionEpoch;exportBusy=true;sharedStatus.textContent="A confirmar contactos e restrições…";
  try{
   window.CaravelaControlRead?.invalidate();
   const [a,b]=await Promise.all([api("archive","GET"),api("contacts","GET")]);
   const [archive,contacts]=await Promise.all([a.json(),b.json()]);
   if(!a.ok||!b.ok||!archive.ok||!archive.active||!contacts.ok)throw Error("Fontes indisponíveis");
-  if(!window.CaravelaControlSession?.authenticated)return;
+  if(generation!==selectionEpoch||!window.CaravelaControlSession?.authenticated)return;
   state.historical=archive.contacts||[];state.actions=archive.actions||[];state.saved.contacts=contacts.records||[];
   const valid=new Set(contactRows().map(x=>x.id)),missing=[...mergeSelection].filter(id=>!valid.has(id)).length;
   if(missing)throw Error(missing+" fichas deixaram de existir; limpa a seleção e volta a escolher");
@@ -1845,7 +1845,7 @@ window.addEventListener("caravela-control-contact-action",async event=>{
 });
 window.addEventListener("caravela-control-signed-out",()=>{
  archiveLoaded=false;archiveBusy=false;archivePromise=null;
- mergeSelection.clear();
+ selectionEpoch++;mergeSelection.clear();sharedStatus.textContent="";
  state.saved={contacts:[],booking:[]};state.historical=[];state.actions=[];
  render("contacts");render("booking");renderDashboard();
 });

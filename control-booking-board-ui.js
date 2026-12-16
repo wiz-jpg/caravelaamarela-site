@@ -283,8 +283,19 @@
       if(kind==="festival"){
         showRows(body,"Festivais · janela atual",itemsIn(group,["now"]));
         showRows(body,"Festivais · janela ultrapassada",itemsIn(group,["late"]),{fold:true});
+        showRows(body,"Festivais · próximos períodos",itemsIn(group,["soon"]),{fold:true});
+        showRows(body,"Festivais · datas de contacto por investigar",itemsIn(group,["planning"]),{fold:true});
       }else showRows(body,"Salas a avaliar",itemsIn(group,["suggestions"]).filter(x=>!x.item.record||x.item.record.stage==="draft"||x.item.record.stage==="research"));
     }
+  }
+  if(mode==="contact"){
+    const promoterCandidates=result.promoter.filter(x=>{
+      const c=x.contact;
+      if(!c||c.contact_policy==="blocked"||c.source_suppressed||c.source_shared_email||c.canonical_id)return false;
+      if(allActions.some(a=>(a.matched_entity_id===c.id||(c.emails||[]).some(e=>String(e).toLowerCase()===String(a.email||"").toLowerCase()))&&(a.no_outreach||a.contact_policy==="blocked")))return false;
+      return !allBookings.some(r=>(r.contact_id===c.id||(c.emails||[]).some(e=>String(e).toLowerCase()===String(r.contact_email||"").toLowerCase()))&&(r.booking_year||r.event_date?.slice(0,4)||String(year))===String(year)&&!["research","draft"].includes(r.stage));
+    });
+    if(matchesType("other"))showRows(body,"Promotores a avaliar",promoterCandidates.map(item=>({item:{...item,artists:item.artists?.length?item.artists:["WILDCHAINS","Devil of a Woman"]},key:"suggestions"})),{fold:true});
   }
   if(mode==="confirmed"){
     const closed=[];

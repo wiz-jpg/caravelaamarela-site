@@ -40,7 +40,7 @@ const BOOKING_FIELDS=[
   ["fit_level","Encaixe artístico (avaliação humana)","select"],
   ["strategic_reason","Principal valor estratégico","select"],
   ["fit_reason","Fundamentação do encaixe / relevância","textarea"],
-  ["event_date","Data prevista do concerto","date"],
+  ["event_date","Data prevista do concerto","date"],["event_end_date","Fim da janela (opcional)","date"],
   ["press_status","Estado de comunicação / imprensa","select"],["press_reference","Referência de imprensa / divulgação","text"],
   ["advance_status","Preparação técnica / advancing","select"],
   ["fee_note","Notas de valor / comissão","text"],
@@ -114,7 +114,7 @@ function historicalContact(x){
    source_label:"Arquivo importado (original imutável)",historical:true,
    contact_subtype:"unknown",
    source_review_required:!!x.review_required,source_shared_email:!!x.shared_email,
-   source_suppressed:!!x.suppressed,source_duplicate_name_city:!!x.duplicate_name_city,
+   source_suppressed:!!(x.suppressed||x.control_blocked||x.control_blocked_possible),source_duplicate_name_city:!!x.duplicate_name_city,
    source_priority:x.priority||"",source_recommendation:x.recommendation||"",
    source_status:x.status_2027||"",owner:x.owner||""};
 }
@@ -280,8 +280,7 @@ function build(kind,heading){
     '<button type="button" class="cc-neutral" id="cc-basket-review">CSV para revisão (não enviar)</button>'+
     '<button type="button" class="cc-primary" id="cc-basket-export">Exportar CSV elegível</button></div>'+
     '<p id="cc-basket-summary" class="cc-lead" aria-live="polite"></p>';
-  const batchTools=make("details",undefined,"cc-archive-toggle cc-mail-merge-toggle");
-  batchTools.append(make("summary","Ferramentas de seleção e exportação CSV"));
+  const batchTools=make("div",undefined,"cc-mail-merge-toggle");
   batchTools.append(basket);
   geo.after(batchTools);
   root.querySelector("#cc-basket-visible").onclick=()=>{
@@ -289,8 +288,8 @@ function build(kind,heading){
     render("contacts");
   };
   root.querySelector("#cc-basket-clear").onclick=()=>{mergeSelection.clear();render("contacts")};
-  root.querySelector("#cc-basket-review").onclick=()=>exportBasketReview();
-  root.querySelector("#cc-basket-export").onclick=()=>exportBasket();
+  root.querySelector("#cc-basket-review").onclick=()=>{sharedProject.value=$("cc-basket-project").value;void freshExport(true)};
+  root.querySelector("#cc-basket-export").onclick=()=>{sharedProject.value=$("cc-basket-project").value;void freshExport(false)};
 
   for(const [value,label] of Object.entries(choices.kind)){
     const opt=make("option",label);opt.value=value;root.querySelector("#cc-native-contact-type").append(opt);
@@ -391,12 +390,12 @@ function updateGeoFilters(){
 }
 
 function mergeRows(){
- const entries=contactCards(contactRows()).filter(x=>mergeSelection.has(x.id));
+ const entries=contactRows().filter(x=>mergeSelection.has(x.id));
  const seen=new Set(),eligible=[],excluded=[];
  for(const x of entries){
   const address=suggestedChannel(x)?.email||"";
   const restricted=x.contact_policy!=="allowed"||x.source_suppressed||
-    x.source_shared_email||x.source_review_required||x.source_form_url&&/formul[aá]rio/i.test(x.source_channel_quality||"")||
+    x.source_shared_email||x.source_review_required||x.canonical_id||x.duplicate_decision==="secondary"||state.actions.some(a=>(a.matched_entity_id===x.id||lower(a.email)===address||lower(a.name)===lower(x.name))&&(a.no_outreach||a.contact_policy==="blocked"))||x.source_form_url&&/formul[aá]rio/i.test(x.source_channel_quality||"")||
     x.__members?.some(member=>member.contact_policy!=="allowed"||member.source_suppressed||member.source_shared_email);
   const elsewhere=address&&contactRows().some(c=>c.id!==x.id&&
     (c.emails||[]).some(e=>lower(e)===address)&&
@@ -417,11 +416,44 @@ function csvValue(value){
  if(/^[\s]*[=+\-@\t\r]/.test(text))text="'"+text;
  return '"'+text.replaceAll('"','""')+'"';
 }
+const sharedBar=make("section",undefined,"cc-selection-bar"),sharedCount=make("strong","0 selecionados"),sharedStatus=make("small","");
+sharedStatus.setAttribute("role","status");sharedBar.hidden=true;
+const action=(title,fn)=>{const b=make("button",title,"cc-neutral");b.type="button";b.onclick=fn;return b};
+const sharedProject=make("select");sharedProject.setAttribute("aria-label","Artista da seleção");for(const value of ["WILDCHAINS","Devil of a Woman","WILDCHAINS + Devil of a Woman","Caravela Amarela"]){const option=make("option",value);option.value=value;sharedProject.append(option)}
+sharedBar.append(sharedCount,sharedProject,action("CSV para Zoho",()=>void freshExport(false)),action("CSV para revisão",()=>void freshExport(true)),action("Limpar",()=>{mergeSelection.clear();sharedStatus.textContent="";renderBasket()}),sharedStatus);
+document.getElementById("control-app")?.append(sharedBar);
+let exportBusy=false;
+async function freshExport(review){
+ if(exportBusy||!mergeSelection.size)return;
+ exportBusy=true;sharedStatus.textContent="A confirmar contactos e restrições…";
+ try{
+  window.CaravelaControlRead?.invalidate();
+  const [a,b]=await Promise.all([api("archive","GET"),api("contacts","GET")]);
+  const [archive,contacts]=await Promise.all([a.json(),b.json()]);
+  if(!a.ok||!b.ok||!archive.ok||!archive.active||!contacts.ok)throw Error("Fontes indisponíveis");
+  if(!window.CaravelaControlSession?.authenticated)return;
+  state.historical=archive.contacts||[];state.actions=archive.actions||[];state.saved.contacts=contacts.records||[];
+  const valid=new Set(contactRows().map(x=>x.id)),missing=[...mergeSelection].filter(id=>!valid.has(id)).length;
+  if(missing)throw Error(missing+" fichas deixaram de existir; limpa a seleção e volta a escolher");
+  $("cc-basket-project").value=sharedProject.value;
+  const result=mergeRows();
+  if(!review&&!result.eligible.length)throw Error("Nenhum destinatário autorizado. Usa CSV para revisão.");
+  if(review)exportBasketReview();else exportBasket();
+  sharedStatus.textContent=review?mergeSelection.size+" fichas exportadas para revisão.":result.eligible.length+" destinatários exportados · "+result.excluded.length+" excluídos. Confirma o histórico recente antes de enviar.";
+ }catch(e){sharedStatus.textContent="Exportação não concluída: "+e.message}
+ finally{exportBusy=false}
+}
+function selectionCheckbox(c){
+ const check=make("input");check.type="checkbox";check.dataset.ccSelection=c.id;check.checked=mergeSelection.has(c.id);check.setAttribute("aria-label","Selecionar "+c.name+" para CSV");
+ check.onchange=()=>{if(check.checked)mergeSelection.add(c.id);else mergeSelection.delete(c.id);renderBasket()};return check;
+}
+window.CaravelaContactSelection={checkbox:selectionCheckbox};
 function renderBasket(){
  const summary=$("cc-basket-summary"),counter=$("cc-basket-count");
  if(!summary||!counter)return;
- const ids=new Set(contactCards(contactRows()).map(x=>x.id));
- for(const id of mergeSelection)if(!ids.has(id))mergeSelection.delete(id);
+ // Preserve the selection across filters and views. Export resolves exact current IDs.
+ for(const box of document.querySelectorAll("input[data-cc-selection]"))box.checked=mergeSelection.has(box.dataset.ccSelection);
+ if(sharedBar){sharedBar.hidden=!mergeSelection.size||!window.CaravelaControlSession?.authenticated;sharedCount.textContent=mergeSelection.size+" selecionados"}
  const {eligible,excluded,total}=mergeRows();
  counter.textContent=total+" selecionadas";
  summary.textContent=eligible.length+" destinatários aptos para CSV · "+excluded.length+
@@ -430,12 +462,12 @@ function renderBasket(){
  $("cc-basket-review").disabled=!total;
 }
 function exportBasketReview(){
- const rows=contactCards(contactRows()).filter(x=>mergeSelection.has(x.id));
+ const rows=contactRows().filter(x=>mergeSelection.has(x.id));
  if(!rows.length)return;
  const header=["Entidade","Tipo","Localidade","País","Emails por validar","Política","Motivo da revisão"];
  const records=rows.map(x=>{
   const address=[...new Set((x.emails||[]).map(lower).filter(Boolean))].join("; ");
-  const reason=x.contact_policy==="blocked"||x.source_suppressed?"NÃO CONTACTAR":
+  const reason=x.contact_policy==="blocked"||x.source_suppressed||state.actions.some(a=>(a.matched_entity_id===x.id||lower(a.name)===lower(x.name)||(x.emails||[]).some(e=>lower(e)===lower(a.email)))&&(a.no_outreach||a.contact_policy==="blocked"))?"NÃO CONTACTAR":
    x.source_shared_email?"Contacto partilhado — validar entidade/interlocutor":
    x.contact_policy!=="allowed"?"Rever autorização":
    "Validar destinatário e personalização antes de enviar";
@@ -453,8 +485,8 @@ function exportBasket(){
  const {eligible,excluded}=mergeRows();
  if(!eligible.length){$("cc-basket-summary").textContent="Não existem destinatários validados para exportação.";return}
  const artist=$("cc-basket-project").value;
- const headings=["Email","Nome","Entidade","Tipo","Localidade","Região","País","Artista"];
- const csv=[headings,...eligible.map(x=>[x.email,x.name,x.name,x.kind,x.city,x.region,x.country,artist])]
+ const headings=["Para","Nome","Entidade","Tipo","Localidade","Região","País","Artista","Personalizacao"];
+ const csv=[headings,...eligible.map(x=>[x.email,x.name,x.name,x.kind,x.city,x.region,x.country,artist,""])]
   .map(row=>row.map(csvValue).join(",")).join("\r\n");
  const url=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}));
  const link=make("a");link.href=url;link.download="caravela_mailmerge_"+
@@ -491,9 +523,7 @@ function render(kind){
   const top=make("div",undefined,"cc-native-card-head");
   if(kind==="contacts"){
    const label=make("label",undefined,"cc-card-select");
-   const check=make("input");check.type="checkbox";check.checked=mergeSelection.has(r.id);
-   check.setAttribute("aria-label","Selecionar "+r.name+" para lista CSV");
-   check.onchange=()=>{if(check.checked)mergeSelection.add(r.id);else mergeSelection.delete(r.id);renderBasket()};
+   const check=selectionCheckbox(r);
    label.append(check);top.append(label);
   }
   top.append(title,badge(kind==="contacts"?r.contact_policy:r.stage,kind));card.append(top);
@@ -530,7 +560,7 @@ function render(kind){
    if(r.strategic_reason&&r.strategic_reason!=="none")
     hint(more,"Valor estratégico",choices.strategic_reason[r.strategic_reason]);
    if(r.fit_reason)hint(more,"Avaliação fundamentada",r.fit_reason);
-   hint(more,"Data do concerto",r.event_date||"Sem data");
+   hint(more,"Data do concerto",r.event_date?(r.event_date+(r.event_end_date&&r.event_end_date!==r.event_date?" a "+r.event_end_date:"")):"Sem data");
    hint(more,"Comunicação / imprensa",choices.press_status[r.press_status||"unknown"]);
    hint(more,"Preparação técnica",choices.advance_status[r.advance_status||"unknown"]);
    hint(more,"Evidência",(choices.evidence_type[r.evidence_type]||"")+" · "+(r.evidence_reference||"não referenciada"));
@@ -1074,7 +1104,7 @@ function edit(kind,entry={}){
   }
  }
  // Collapse optional technical fields, not required inputs or existing values.
- const essentials=new Set(kind==="booking"?["contact_name","contact_id","artist","subject","stage","event_date","fee_amount","owner","next_step","due_date","evidence_type","evidence_reference","notes"]:
+ const essentials=new Set(kind==="booking"?["contact_name","contact_id","artist","subject","stage","event_date","event_end_date","fee_amount","owner","next_step","due_date","evidence_type","evidence_reference","notes"]:
  ["name","kind","contact_subtype","city","country","emails","contact_policy","relationship","network_role","network_beneficiary","network_priority","network_goal","owner","next_step","review_date","notes"]);
  const advanced=make("details",undefined,"cc-v4-form-advanced");
  advanced.append(make("summary",kind==="booking"?"Condições, comissões e detalhes técnicos":"Dados e regras de contacto avançados"));

@@ -8,7 +8,7 @@ const button=(text,fn,cls="cc-neutral")=>{const b=mk("button",text,cls);b.type="
 const today=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Lisbon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const labels={booking:"Booking",agenda:"Agenda",finance:"Finanças",press_plans:"Imprensa",opportunities:"Oportunidades",contacts:"Rede",partnerships:"Parcerias",work_items:"Tarefa",campaigns:"Campanha de booking",mail:"Email"};
 const views={booking:"booking",agenda:"agenda",finance:"finance",press_plans:"press",opportunities:"opportunities",contacts:"other-contacts",partnerships:"partnerships",campaigns:"booking",mail:"contacts"};
-const states={action:"A fazer",decision:"A decidir",waiting:"A aguardar",upcoming:"Planeado",done:"Tratado"};
+const states={action:"A fazer",decision:"A decidir",waiting:"A aguardar",upcoming:"Planeado",done:"Concluído",cancelled:"Cancelado"};
 const workspace=mk("section",undefined,"cc-workspace-today"),bar=mk("div",undefined,"cc-work-top"),title=mk("div");
 const refreshButton=button("↻ Verificar e atualizar",()=>void manualRefresh(),"cc-primary");
 const topActions=mk("div",undefined,"cc-work-row-actions");
@@ -20,7 +20,9 @@ const follow=mk("section",undefined,"cc-overview-follow");
 const waitingPanel=mk("section",undefined,"cc-overview-waiting");
 const changesPanel=mk("section",undefined,"cc-overview-changes");
 const summaries=mk("details",undefined,"cc-work-details");summaries.append(mk("summary","Resumo e indicadores"),counts);
-workspace.append(bar,health,notice,list,waitingPanel,calendar,changesPanel,follow,summaries);
+const shortcuts=mk("div",undefined,"cc-work-row-actions cc-daily-shortcuts");
+shortcuts.append(button("Open calls",()=>window.CaravelaControlApp?.openView("opportunities")),button("Sítios a contactar",()=>{window.CaravelaControlApp?.openView("booking");window.dispatchEvent(new CustomEvent("caravela-booking-phase",{detail:{phase:"contact"}}))}));
+workspace.append(bar,health,shortcuts,notice,list,waitingPanel,calendar,changesPanel,follow,summaries);
 root.querySelector(".cc-panel-head")?.after(workspace);
 const details=mk("details",undefined,"cc-work-details");details.append(mk("summary","Histórico e planeamento detalhado"));
 details.addEventListener("toggle",()=>{if(details.open)window.dispatchEvent(new Event("caravela-legacy-home-open"))});
@@ -69,6 +71,24 @@ function openSource(r){
  if(kind==="campaigns")window.dispatchEvent(new CustomEvent("caravela-booking-phase",{detail:{phase:"campaigns"}}));
  if(kind==="booking"&&r.record?.id)window.dispatchEvent(new CustomEvent("caravela-board-open-booking",{detail:{record:r.record}}));
 }
+function taskActions(r){
+ const controls=mk("div",undefined,"cc-work-row-actions cc-task-actions");
+ if(r.bucket!=="done")controls.append(button("Concluir",()=>edit(r,"done"),"cc-task-complete"),button("Passar para follow-up",()=>edit(r,"waiting")),button("Cancelar",()=>edit(r,"cancelled"),"cc-task-cancel"));
+ controls.append(button("Info",()=>info(r)));
+ return controls;
+}
+function info(r){
+ modal.replaceChildren();const body=mk("div",undefined,"cc-work-form");body.append(mk("h2",r.title),mk("p",r.artist||"Agência"),mk("p",r.next_step),mk("p","Estado: "+(states[r.status]||r.status)+(r.due_date?" · Rever em "+r.due_date:"")));
+ if(r.notes)body.append(mk("p",r.notes));
+ const b=r.record;
+ if(b){
+  for(const [label,value] of [["Data do evento",b.event_date],["Fim da janela",b.event_end_date],["Condições",b.conditions],["Email",b.contact_email],["Notas da ficha",b.notes]])if(value)body.append(mk("p",label+": "+value));
+ }
+ if(/^https:\/\/mail\.google\.com\//.test(r.evidence_reference||"")){const link=mk("a","Abrir email original");link.href=r.evidence_reference;link.target="_blank";link.rel="noopener noreferrer";body.append(link)}
+ const actions=mk("div",undefined,"cc-work-row-actions");
+ if(r.source_ref||views[r.kind])actions.append(button("Abrir registo original",()=>{modal.close();openSource(r)}));
+ actions.append(button("Editar detalhes",()=>{modal.close();edit(r)}),button("Fechar",()=>modal.close()));body.append(actions);modal.append(body);if(!modal.open)modal.showModal();
+}
 function render(){
  counts.replaceChildren();calendar.replaceChildren();list.replaceChildren();follow.replaceChildren();waitingPanel.replaceChildren();changesPanel.replaceChildren();
  if(!loaded)return;
@@ -90,7 +110,7 @@ function render(){
  if(!events.length)calendar.append(mk("p","Sem compromissos futuros registados.","cc-work-empty"));
  const focusHead=mk("div",undefined,"cc-overview-heading");focusHead.append(mk("h3","A fazer e decidir"),mk("small",overview.focus.length+" ações registadas"));list.append(focusHead);
  const filters=mk("div",undefined,"cc-work-filters");
- for(const [key,label,n] of [["focus","A fazer",overview.focus.length],["waiting","A aguardar",overview.waiting.length],["planned","Planeado",overview.planned.length],["all","Tudo",overview.all.filter(x=>x.bucket!=="done").length]]){const b=button(label+" · "+n,()=>{filter=key;expanded=false;showHistory=false;render()});b.setAttribute("aria-pressed",String(filter===key));filters.append(b)}
+ for(const [key,label,n] of [["focus","A fazer",overview.focus.length],["waiting","Follow-up",overview.waiting.length],["planned","Planeado",overview.planned.length],["all","Tudo",overview.all.filter(x=>x.bucket!=="done").length]]){const b=button(label+" · "+n,()=>{filter=key;expanded=false;showHistory=false;render()});b.setAttribute("aria-pressed",String(filter===key));filters.append(b)}
  const projectSelect=mk("select");projectSelect.setAttribute("aria-label","Filtrar por artista");
  for(const [key,label] of [["all","Todos os projetos"],["wildchains","WILDCHAINS"],["devil of a woman","Devil of a Woman"],["agency","Agência"],["other","Outros"]]){const opt=mk("option",label);opt.value=key;projectSelect.append(opt)}projectSelect.value=artistFilter;projectSelect.onchange=()=>{artistFilter=projectSelect.value;expanded=false;render()};
  filters.append(projectSelect);
@@ -106,8 +126,7 @@ function render(){
   const top=mk("div",undefined,"cc-work-row-main");top.append(mk("small",(labels[r.kind]||"Tarefa")+(r.artist?" · "+r.artist:""),"cc-overview-meta"),mk("strong",r.title),mk("p",r.next_step));
   if(r.due_date)top.append(mk("small",(r.overdue?"Revisão vencida · ":"Rever · ")+r.due_date));
   else if(expanded)top.append(mk("small",states[r.bucket]||"Em acompanhamento"));
-  const controls=mk("div",undefined,"cc-work-row-actions");controls.append(button("Atualizar",()=>edit(r)));
-  if(r.source_ref)controls.append(button("Ficha",()=>openSource(r)));
+  const controls=taskActions(r);
   article.append(top,controls);list.append(article);
  }
  if(!rows.length)list.append(mk("p","Sem próximos passos registados nesta vista.","cc-work-empty"));
@@ -122,7 +141,7 @@ function render(){
   for(const r of waits.slice(0,3)){
    const row=mk("div",undefined,"cc-work-row");row.dataset.state="waiting";
    const body=mk("div",undefined,"cc-work-row-main");body.append(mk("strong",r.title),mk("p",r.next_step),mk("small",r.due_date?"Rever em "+r.due_date:"Sem data de revisão"));
-   row.append(body,button("Abrir",()=>r.source_ref?openSource(r):edit(r)));waitingPanel.append(row);
+   row.append(body,taskActions(r));waitingPanel.append(row);
   }
  }
  const ch=mk("div",undefined,"cc-overview-heading");ch.append(mk("h3",compared?"Alterações desde a última consulta":"Atualizações dos últimos 7 dias"));changesPanel.append(ch);
@@ -133,7 +152,7 @@ function render(){
  }
  if(!changed.length)changesPanel.append(mk("p",unavailable.length?"Verificação parcial; consulta as áreas indisponíveis.":"Sem alterações detetadas nos registos consultados.","cc-work-empty"));
  const pending=mail.counts?.pending;
- if(mail.ok&&pending){follow.append(button("Respostas recentes por verificar ("+pending+")",()=>window.CaravelaControlApp?.openView("contacts")))}
+ if(mail.ok&&pending){follow.append(button("Respostas recentes por verificar ("+pending+")",()=>{window.CaravelaControlApp?.openView("contacts");window.CaravelaPracticalUI?.showContacts("mail")}))}
  else if(!mail.ok)follow.append(button("Correspondência por consultar",()=>window.CaravelaControlApp?.openView("contacts")));
 }
 async function load(force=false){
@@ -156,9 +175,9 @@ async function load(force=false){
  }catch{if(gen===epoch)notice.textContent="Não foi possível consultar a lista de trabalho."}
  finally{loading=false;if(dirty){dirty=false;void load(true)}}
 }
-function edit(r){
+function edit(r,intent=""){
  if(!window.CaravelaControlSession?.authenticated||editorBusy)return;
- modal.replaceChildren();const form=mk("form",undefined,"cc-work-form");form.append(mk("h2",r.title?"Próximo passo":"Registo rápido"));
+ modal.replaceChildren();const form=mk("form",undefined,"cc-work-form");form.append(mk("h2",intent==="done"?"Concluir ação":intent==="waiting"?"Passar para follow-up":intent==="cancelled"?"Cancelar ação":r.title?"Próximo passo":"Registo rápido"));
  const field=(label,key,value,options=null,area=false)=>{
   const lab=mk("label",label),el=mk(options?"select":area?"textarea":"input");
   if(options){for(const [v,t] of options){const o=mk("option",t);o.value=v;el.append(o)}
@@ -170,12 +189,17 @@ function edit(r){
  const artist=field("Artista / âmbito","artist",r.artist||"Caravela Amarela",[["Caravela Amarela","Agência"],["WILDCHAINS","WILDCHAINS"],["Devil of a Woman","Devil of a Woman"],["Ambos","Ambos"],["Ana Beatriz","Ana Beatriz"]]);
  const step=field("Próximo passo","next_step",r.next_step,null,true);step.required=true;
   const due=field("Rever em","due_date",r.due_date);
- const status=field("Estado","status",r.status||"action",Object.entries({action:"A fazer",waiting:"A aguardar",decision:"A decidir",done:"Tratado"}));
+ const status=field("Estado","status",intent||r.status||"action",Object.entries({action:"A fazer",waiting:"Follow-up",decision:"A decidir",done:"Concluído",cancelled:"Cancelado"}));
  const options=mk("details",undefined,"cc-work-optional");options.append(mk("summary","Detalhes opcionais"));
  const priority=field("Prioridade","priority",r.priority||"medium",[["high","Alta"],["medium","Normal"],["low","Baixa"]]);options.append(priority.closest("label"));
  const channel=field("Canal","channel",r.channel||"other",[["other","Outro"],["email","Email"],["phone","Telefone"],["whatsapp","WhatsApp"],["meeting","Reunião"]]);options.append(channel.closest("label"));form.append(options);
- const notes=field("Resultado / notas","notes",r.notes,null,true);
- form.append(mk("small","Aguardar requer uma data de revisão. Tratar exige resultado. Isto não confirma concertos nem pagamentos."));
+ const notes=field(intent==="cancelled"?"Motivo do cancelamento":"Resultado / notas","notes",r.notes,null,true);
+ if(intent){
+  name.closest("label").hidden=true;artist.closest("label").hidden=true;status.closest("label").hidden=true;options.hidden=true;
+  if(intent!=="waiting"){due.value="";due.closest("label").hidden=true;step.closest("label").hidden=true;notes.required=true}
+  else {due.required=true;notes.closest("label").hidden=true;}
+ }
+ form.append(mk("small",intent==="cancelled"?"Cancela apenas esta ação. Não cancela concertos, propostas nem pagamentos. Se a ficha original mudar, a ação pode voltar a aparecer.":intent==="done"?"Conclui apenas esta ação; o estado do concerto ou da negociação não muda.": "O follow-up exige uma data de revisão. A ficha comercial permanece inalterada."));
  const error=mk("p","","status");error.setAttribute("role","status");
  const actions=mk("div",undefined,"cc-work-row-actions"),save=mk("button","Guardar","cc-primary");save.type="submit";actions.append(save,button("Cancelar",()=>{if(!editorBusy)modal.close()}));form.append(error,actions);
  const newId=crypto.randomUUID();
@@ -183,9 +207,9 @@ function edit(r){
   e.preventDefault();if(editorBusy)return;editorBusy=true;save.disabled=true;error.textContent="";
   try{
    if(status.value==="waiting"&&!due.value)throw Error("Define quando voltar a acompanhar.");
-   if(status.value==="done"&&!notes.value.trim())throw Error("Regista o resultado antes de concluir.");
+   if(["done","cancelled"].includes(status.value)&&!notes.value.trim())throw Error("Regista o resultado antes de concluir.");
    const existing=r.overlay||(r.kind==="work_items"&&r.revision?r:null);
-   const payload={id:existing?.id||newId,...(existing?{revision:existing.revision}:{}),title:name.value,artist:artist.value,owner:r.owner||"",next_step:step.value,due_date:due.value,status:status.value,priority:priority.value,channel:channel.value,notes:notes.value,source_ref:r.source_ref||"",source_version:r.source_version||"",evidence_reference:r.evidence_reference||""};
+   const payload={id:existing?.id||newId,...(existing?{revision:existing.revision}:{}),title:name.value,artist:artist.value,owner:r.owner||"",next_step:step.value,due_date:due.value,status:status.value,resolution:["done","cancelled"].includes(status.value)?"action_only":"",priority:priority.value,channel:channel.value,notes:notes.value,source_ref:r.source_ref||"",source_version:r.source_version||"",evidence_reference:r.evidence_reference||""};
    const res=await window.CaravelaNativeTransport.request("work_items",existing?"PATCH":"POST",payload);
    const out=await res.json();if(!res.ok||!out.ok)throw Error(["revision_conflict","work_source_changed","record_exists"].includes(out.error)?"O registo mudou. Fecha e reabre para não substituir alterações da equipa.":out.error||"Não foi possível guardar.");
    modal.close();window.CaravelaControlApp?.openView("dashboard");void load(true);
@@ -212,7 +236,7 @@ const more=button("Mais",()=>{
  menu.append(button("Terminar sessão",()=>{menu.close();$("cc-logout")?.click()}));menu.showModal();
 });
 const navButtons=new Map();
-for(const [view,label,symbol] of [["dashboard","Geral","⌂"],["booking","Booking","◇"],["agenda","Agenda","▦"],["press","Imprensa","▤"],["opportunities","Radar","⌕"]]){
+for(const [view,label,symbol] of [["dashboard","Geral","⌂"],["booking","Booking","◇"],["agenda","Agenda","▦"],["press","Imprensa","▤"],["opportunities","Open calls","⌕"]]){
  const b=button("",()=>window.CaravelaControlApp.openView(view));b.append(mk("span",symbol),mk("small",label));nav.append(b);navButtons.set(view,b);
 }
 more.replaceChildren(mk("span","☰"),mk("small","Mais"));nav.append(more);app.append(nav);

@@ -143,6 +143,7 @@
   const card=mk("article",undefined,"cc-contact-result");
   const category=window.CaravelaPressGeography?.region(c);
   const proof=window.CaravelaPressEditorial?.source(c);
+  if(window.CaravelaContactSelection)card.append(window.CaravelaContactSelection.checkbox(c));
   card.append(mk("strong",c.name),mk("small",category?.label||"Localização por confirmar"));
   if(proof)card.append(mk("small",proof.basis));
   if(desc)card.append(mk("small",desc));
@@ -238,6 +239,7 @@
      populated=true;
      for(const c of group.rows){
       const category=classifier.category(c),card=mk("article",undefined,"cc-contact-result");
+      if(window.CaravelaContactSelection)card.append(window.CaravelaContactSelection.checkbox(c));
       card.append(mk("strong",c.name||"Entidade sem designação"));
       card.append(mk("small",[c.city,c.region,c.country].filter(Boolean).join(" · ")||"Localização por confirmar"));
       card.append(mk("small",category.basis));

@@ -20,13 +20,15 @@ function select(parent,label,values,initial=""){const wrap=make("label",label),e
 const current=Number(today().slice(0,4));
 const year=select(toolbar,"Período",[["upcoming","Próximos compromissos"],["all","Todos"],[String(current),String(current)],[String(current+1),String(current+1)]],"upcoming");
 const artist=select(toolbar,"Artista",[["all","Todos"],["wc","WILDCHAINS"],["devil","Devil of a Woman"],["agency","Caravela Amarela"]]);
-const kind=select(toolbar,"Mostrar",[["all","Tudo"],["event","Concertos"],["due","Prazos de booking"],["unavailable","Indisponibilidades"],["manual","Outros compromissos"]]);
+const kind=select(toolbar,"Mostrar",[["event","Concertos e datas negociadas"],["all","Tudo (inclui prazos)"],["confirmed","Confirmados"],["provisional","Em negociação / reservados"],["due","Prazos de booking"],["unavailable","Indisponibilidades"],["manual","Outros compromissos"]],"event");
 const status=make("p","A aguardar sessão privada.","cc-lead");status.setAttribute("role","status");
 const editor=make("section",undefined,"cc-agenda-editor");editor.hidden=true;
 const list=make("div",undefined,"cc-agenda-list");
 const refresh=make("button","Atualizar","cc-neutral");refresh.type="button";
 const add=make("button","+ Novo compromisso","cc-primary");add.type="button";add.onclick=()=>openEditor();toolbar.append(refresh,add);
-view.append(toolbar,status,editor,list);
+const legend=make("div",undefined,"cc-agenda-legend");for(const [state,label] of [["confirmed","Confirmado"],["provisional","Em negociação / reserva"],["professional","Compromisso"],["deadline","Prazo"],["unavailable","Indisponibilidade"]]){const pill=make("span",label);pill.dataset.commitment=state;legend.append(pill)}
+const undated=make("details",undefined,"cc-work-details");
+view.append(toolbar,legend,status,editor,list,undated);
 let bookings=[],manual=[],generation=0,loaded=false;
 const fmt=d=>new Intl.DateTimeFormat("pt-PT",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(d));
 function openEditor(entry=null){
@@ -73,7 +75,7 @@ function draw(){
  list.replaceChildren();const all=[];
  for(const r of bookings){
   if(["closed","declined","paused"].includes(r.stage))continue;
-  if(validDate(r.event_date))all.push({r,date:r.event_date,end:r.event_date,kind:"event",bands:bands(r.artist)});
+  if(["confirmed","negotiating","reply_reported","sent_verified","contact_reported"].includes(r.stage)&&validDate(r.event_date))all.push({r,date:r.event_date,end:validDate(r.event_end_date)&&r.event_end_date>=r.event_date?r.event_end_date:r.event_date,kind:"event",bands:bands(r.artist)});
   if(r.stage!=="confirmed"&&validDate(r.due_date))all.push({r,date:r.due_date,end:r.due_date,kind:"due",bands:bands(r.artist)});
  }
  for(const r of manual)if(r.status!=="cancelled"&&validDate(r.start_date)&&validDate(r.end_date))all.push({r,date:r.start_date,end:r.end_date,kind:r.kind==="unavailable"?"unavailable":"manual",bands:bands(r.artist)});
@@ -81,18 +83,23 @@ function draw(){
  const keep=year.value;year.replaceChildren();for(const [v,t] of [["upcoming","Próximos compromissos"],["all","Todos"],...[...years].sort((a,b)=>a-b).map(y=>[String(y),String(y)])]){const opt=make("option",t);opt.value=v;year.append(opt)}year.value=keep||"upcoming";
  const stamp=today();
  const upcoming=x=>x.r.status!=="completed"&&(x.end>=stamp||x.kind==="due"||x.r.kind==="deadline"&&x.r.status==="planned");
- const chosen=all.filter(x=>(year.value==="upcoming"?upcoming(x):year.value==="all"||x.date<=year.value+"-12-31"&&x.end>=year.value+"-01-01")&&(artist.value==="all"||x.bands.includes(artist.value)||artist.value==="agency"&&x.r.artist==="Caravela Amarela")&&(kind.value==="all"||x.kind===kind.value)).sort((a,b)=>a.date.localeCompare(b.date)||a.kind.localeCompare(b.kind));
- const missing=bookings.filter(r=>!["closed","declined","paused"].includes(r.stage)&&!validDate(r.event_date)&&!validDate(r.due_date)).length;
- status.textContent=chosen.length+" entradas"+(missing?" · "+missing+" negociações sem data ou prazo":"")+".";
+ const reserved=x=>x.kind==="unavailable"&&/reservad|provisóri/i.test(x.r.title);
+ const matchesKind=x=>kind.value==="all"||kind.value==="event"&&(x.kind==="event"||reserved(x))||kind.value==="confirmed"&&x.kind==="event"&&x.r.stage==="confirmed"||kind.value==="provisional"&&(reserved(x)||x.kind==="event"&&x.r.stage!=="confirmed")||kind.value===x.kind;
+ const chosen=all.filter(x=>(year.value==="upcoming"?upcoming(x):year.value==="all"||x.date<=year.value+"-12-31"&&x.end>=year.value+"-01-01")&&(artist.value==="all"||x.bands.includes(artist.value)||artist.value==="agency"&&x.r.artist==="Caravela Amarela")&&matchesKind(x)).sort((a,b)=>a.date.localeCompare(b.date)||a.kind.localeCompare(b.kind));
+ const missing=bookings.filter(r=>["negotiating","reply_reported","sent_verified","contact_reported","confirmed"].includes(r.stage)&&!validDate(r.event_date)&&(year.value==="all"||year.value==="upcoming"||r.booking_year===year.value)&&(artist.value==="all"||bands(r.artist).includes(artist.value)));
+ undated.replaceChildren(make("summary","Negociações sem data do evento ("+missing.length+")"));
+ for(const r of missing){const row=make("p",r.contact_name+" · "+r.artist+" · "+(r.next_step||"Confirmar data do evento"));const open=make("button","Info","cc-neutral");open.type="button";open.onclick=()=>window.dispatchEvent(new CustomEvent("caravela-board-open-booking",{detail:{record:r}}));row.append(open);undated.append(row)}
+ undated.hidden=!missing.length;
+ status.textContent=chosen.length+" entradas"+(missing.length?" · "+missing.length+" negociações sem data definida":"")+".";
  let shown=0;
  const drawNext=()=>{
  for(const x of chosen.slice(shown,shown+30)){
   const row=make("article",undefined,"cc-agenda-row");row.dataset.band=x.bands.length===2?"both":x.bands[0]||"other";
-  row.dataset.commitment=x.kind==="unavailable"?"unavailable":x.kind==="due"||x.r.kind==="deadline"?"deadline":x.kind==="event"?(x.r.stage==="confirmed"?"confirmed":"provisional"):"professional";
+  row.dataset.commitment=reserved(x)?"provisional":x.kind==="unavailable"?"unavailable":x.kind==="due"||x.r.kind==="deadline"?"deadline":x.kind==="event"?(x.r.stage==="confirmed"?"confirmed":"provisional"):"professional";
   const date=make("time",fmt(x.date)+(x.end!==x.date?" — "+fmt(x.end):""));date.dateTime=x.date;
   const details=make("div");
   const isBooking=x.kind==="event"||x.kind==="due";
-  details.append(make("strong",isBooking?x.r.contact_name+" · "+(x.r.subject||"Proposta"):x.r.title),make("small",(x.r.artist||"Artista por definir")+" · "+(x.kind==="due"?"Prazo: "+(x.r.next_step||"Rever"):x.kind==="event"?labels[x.r.stage]||"Estado por rever":types[x.r.kind]+" · "+states[x.r.status])));
+  details.append(make("strong",isBooking?x.r.contact_name+" · "+(x.r.subject||"Proposta"):x.r.title),make("small",(x.r.artist||"Artista por definir")+" · "+(x.kind==="due"?"Prazo: "+(x.r.next_step||"Rever"):x.kind==="event"?labels[x.r.stage]||"Estado por rever":reserved(x)?"Reserva provisória":types[x.r.kind]+" · "+states[x.r.status])));
   if(x.r.person)details.append(make("small",x.r.person));
   if(x.kind==="event"&&x.bands.length){
    const conflicts=all.filter(y=>y!==x&&y.r.id!==x.r.id&&["event","unavailable"].includes(y.kind)&&y.r.status!=="completed"&&y.date<=x.end&&y.end>=x.date&&y.bands.some(b=>x.bands.includes(b)));

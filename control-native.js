@@ -131,7 +131,7 @@ function booking(input){
   const row={};
   for(const [k,max] of Object.entries({
     contact_name:140,artist:110,subject:180,contact_id:80,contact_email:254,
-    fee_note:300,conditions:1000,next_step:400,due_date:10,event_date:10,press_reference:400,
+    fee_note:300,conditions:1000,next_step:400,due_date:10,event_date:10,event_end_date:10,press_reference:400,
     last_contact_date:10,evidence_reference:450,notes:1600,origin_label:160,owner:110,
     commercial_exception_note:400,fit_reason:500
   })){
@@ -148,7 +148,7 @@ function booking(input){
   if(!STATUSES.has(input.stage)||!PRIORITIES.has(input.priority)||!EVIDENCES.has(input.evidence_type))return null;
   if(row.contact_id&&!validId(row.contact_id))return null;
   if(row.contact_email&&!EMAIL.test(row.contact_email))return null;
-  if(!day(row.due_date)||!day(row.last_contact_date)||!day(row.event_date))return null;
+  if(!day(row.due_date)||!day(row.last_contact_date)||!day(row.event_date)||!day(row.event_end_date)||row.event_end_date&&(!row.event_date||row.event_end_date<row.event_date))return null;
   const pressStatus=input.press_status??"unknown";
   if(!["unknown","planned","completed","not_applicable"].includes(pressStatus))return null;
   if(pressStatus==="completed"&&!row.press_reference)return null;
@@ -629,7 +629,7 @@ export async function handleNative(request,env,url,route,{canRead=false,canWrite
     const found=before.find(x=>x.id===id);
     if(kind==="work_items"){
       if(request.method==="PATCH"&&(!found||input.id!==id||found.source_ref!==record.source_ref))return fail("work_source_immutable",409);
-      if((bridgeCreate||actor==="sheets_bridge")&&(record.status==="done"||!/^gmail:/.test(record.source_ref)))return fail("bridge_work_requires_review",422);
+      if((bridgeCreate||actor==="sheets_bridge")&&(["done","cancelled"].includes(record.status)||!/^gmail:/.test(record.source_ref)))return fail("bridge_work_requires_review",422);
       if(record.source_ref&&!record.source_ref.startsWith("gmail:")){
         const [type,sourceId]=record.source_ref.split(":");
         if(type==="mail"){

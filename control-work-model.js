@@ -12,7 +12,7 @@
    const ref=kind+":"+r.id,base={source_ref:ref,source_version:String(r.revision??""),title:fields.title||r.title||r.name||r.contact_name||"Assunto",artist:fields.artist||r.artist||"",owner:r.owner||"",next_step:r.next_step||fields.next_step||"Definir próximo passo",due_date:fields.due_date??r.due_date??r.review_date??"",priority:r.priority==="high"||r.priority==="alta"?"high":"medium",status:fields.status||"action",channel:"",notes:"",evidence_reference:r.evidence_reference||"",kind,record:r};
    const overlay=overlays.get(ref);
    if(overlay){seen.add(ref);if(overlay.source_version===base.source_version)Object.assign(base,overlay,{kind,record:r,overlay});else Object.assign(base,{owner:overlay.owner||base.owner,status:"decision",next_step:"Registo alterado: rever próximo passo",overlay,stale:true})}
-   if(base.status==="done"&&["booking","finance","opportunities","partnerships","campaigns"].includes(kind)){
+   if(base.status==="done"&&base.resolution!=="action_only"&&["booking","finance","opportunities","partnerships","campaigns"].includes(kind)){
     if(base.due_date&&base.due_date>today){base.status="waiting";base.next_step="Ação tratada · acompanhar novamente em "+base.due_date}
     else {base.status="decision";base.next_step="Ação tratada; definir o próximo passo ou atualizar o estado na origem"}
    }
@@ -34,18 +34,18 @@
   for(const r of data.work_items||[]){
    if(!r.source_ref||/^gmail:/.test(r.source_ref))rows.push({...r,kind:"work_items",overlay:r});
    else if(r.source_ref.startsWith("mail:")){
-    const stale=r.source_current_version!==undefined&&r.source_current_version!==r.source_version&&!(r.status==="done"&&["reviewed","dismissed"].includes(r.source_current_status));
+    const stale=r.source_current_version!==undefined&&r.source_current_version!==r.source_version&&!(["done","cancelled"].includes(r.status)&&["reviewed","dismissed"].includes(r.source_current_status));
     rows.push({...r,kind:"mail",overlay:r,...(stale?{source_version:r.source_current_version||r.source_version,status:"decision",stale:true,next_step:"Estado do email alterado: confirmar resultado"}:{})});
    }else if(!seen.has(r.source_ref)){
     const [kind,id]=r.source_ref.split(":"),source=(data[kind]||[]).find(x=>x.id===id);
     const terminal=source&&(["declined","closed"].includes(source.stage)||["completed","cancelled","settled","awarded","declined","closed"].includes(source.status));
-    if(r.status==="done"||terminal)rows.push({...r,status:"done",kind,record:source,overlay:r,next_step:terminal?"Origem encerrada · "+r.next_step:r.next_step});
+    if(["done","cancelled"].includes(r.status)||terminal)rows.push({...r,status:terminal?"done":r.status,kind,record:source,overlay:r,next_step:terminal?"Origem encerrada · "+r.next_step:r.next_step});
     else rows.push({...r,status:"decision",kind:"work_items",overlay:r,stale:true,next_step:"Rever ligação ao registo original · "+r.next_step});
    }
   }
   return rows.map(r=>{
-   const overdue=!!r.due_date&&r.due_date<today&&r.status!=="done",due=!!r.due_date&&r.due_date<=today;
-   let bucket=r.status==="done"?"done":r.status==="waiting"?(due?"action":"waiting"):r.status==="decision"?"decision":r.due_date>today?"upcoming":"action";
+   const finished=["done","cancelled"].includes(r.status),overdue=!!r.due_date&&r.due_date<today&&!finished,due=!!r.due_date&&r.due_date<=today;
+   let bucket=finished?"done":r.status==="waiting"?(due?"action":"waiting"):r.status==="decision"?"decision":r.due_date>today?"upcoming":"action";
    if(r.status==="waiting"&&!r.due_date||r.stale)bucket="decision";
    return {...r,bucket,overdue,owner_label:ownerKey(r.owner)};
   }).sort((a,b)=>Number(b.overdue)-Number(a.overdue)||Number(b.priority==="high")-Number(a.priority==="high")||(a.due_date||"9999").localeCompare(b.due_date||"9999")||String(a.title).localeCompare(String(b.title),"pt-PT"));

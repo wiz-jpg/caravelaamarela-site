@@ -303,7 +303,7 @@ test("empty drafts and static opportunity source catalogs are collapsed by defau
   "control-booking-board-ui.js","control-home-focus-ui.js",
   "control-auto-review-ui.js",
   "control-opportunities-ui.js","control-vault-ui.js"
- ])assert.match(html,new RegExp(asset.replaceAll(".","\\.")+"\\?v="+(asset==="control-home-focus-ui.js"?"20261211work2":asset==="control-booking-board-ui.js"?"20261211practical2":asset==="control-opportunities-ui.js"?"20261211overview2":asset==="control-vault-ui.js"?"20261212efficiency1":"20261017workflow3")));
+ ])assert.match(html,new RegExp(asset.replaceAll(".","\\.")+"\\?v="+(asset==="control-home-focus-ui.js"?"20261211work2":asset==="control-booking-board-ui.js"?"20261216agency2":asset==="control-opportunities-ui.js"?"20261216agency2":asset==="control-vault-ui.js"?"20261216agency2":"20261017workflow3")));
 });
 test("live festival radar displays provider readiness and supports PT, ES, FR",()=>{
  const ui=get("control-booking-board-ui.js"),transport=get("control-vault-ui.js"),
@@ -357,7 +357,7 @@ test("workspace navigation always resets the previous view scroll",()=>{
 test("v4 loads isolated stylesheet and agenda assets; agenda route is restricted to managers",()=>{
  const html=get("crm-control.html"),app=get("control-app.js"),agenda=get("control-agenda-ui.js");
  assert.match(html,/control-v4\.css\?v=20261211triage1/);
- assert.match(html,/control-agenda-ui\.js\?v=20261211overview2/);
+ assert.match(html,/control-agenda-ui\.js\?v=20261216agency2/);
  assert.match(app,/data-view="agenda" data-min-role="manager"/);
  assert.match(agenda,/t\.request\("booking","GET"\)/);
  assert.doesNotMatch(agenda,/request\("booking","(?:POST|PATCH|DELETE)"\)/);

@@ -1,6 +1,11 @@
 /* Project work from canonical records; task dispositions never change a deal. */
 (function(root){"use strict";
  const ownerKey=x=>{const s=String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();return /\bana\b/.test(s)?"Ana":/\bsergio\b|\bwiz(?:ro)?\b/.test(s)?"Sérgio":s?"Outro":"Sem responsável"};
+ // Deadline expiry hides only unsubmitted calls; submitted decisions still need tracking.
+ function activeOpportunity(r,today){
+  return !["awarded","declined","closed"].includes(r.status)&&
+   (r.status==="submitted"||r.availability!=="closed_verified"&&(!r.deadline||r.deadline>=today));
+ }
  function project(data,today){
   const rows=[],overlays=new Map((data.work_items||[]).filter(x=>x.source_ref).map(x=>[x.source_ref,x])),seen=new Set();
   const add=(kind,r,fields)=>{
@@ -17,12 +22,12 @@
    if(["declined","closed","paused"].includes(r.stage))continue;
    if(r.stage==="confirmed"&&((r.event_date&&r.event_date<today)||!r.due_date||!r.next_step))continue;
    const sent=["sent_verified","contact_reported"].includes(r.stage);
-   add("booking",r,{title:r.contact_name+" · "+r.subject,status:r.stage==="reply_reported"?"decision":sent&&(!r.due_date||r.due_date>today)?"waiting":"action",next_step:sent?"Definir data de seguimento":"Rever proposta"});
+   add("booking",r,{title:r.contact_name+" · "+r.subject,status:r.stage==="reply_reported"&&!(r.due_date>today)?"decision":(sent||r.stage==="negotiating"||r.stage==="reply_reported")&&r.due_date>today?"waiting":sent&&!r.due_date?"waiting":"action",next_step:sent?"Definir data de seguimento":"Rever proposta"});
   }
   for(const r of data.agenda||[])if(r.status==="planned"&&r.kind!=="unavailable"&&(r.end_date>=today||r.kind==="deadline"))add("agenda",r,{due_date:r.start_date,next_step:r.kind==="deadline"?"Cumprir ou rever prazo":"Preparar compromisso",status:r.kind==="deadline"?"action":"waiting"});
   for(const r of data.finance||[])if(r.status==="due")add("finance",r,{next_step:r.type==="income"?"Confirmar recebimento":"Verificar pagamento",status:"action"});
   for(const r of data.press_plans||[])if(["planned","in_progress"].includes(r.status))add("press_plans",r,{next_step:"Preparar divulgação",due_date:r.review_date||r.event_date||"",status:"action"});
-  for(const r of data.opportunities||[])if(!["awarded","declined","closed"].includes(r.status)&&r.availability!=="closed_verified")add("opportunities",r,{due_date:r.deadline||r.review_date||"",next_step:"Verificar elegibilidade e prazo",status:r.status==="submitted"?"waiting":"decision"});
+  for(const r of data.opportunities||[])if(activeOpportunity(r,today))add("opportunities",r,{due_date:r.status==="submitted"?(r.review_date||""):([r.review_date,r.deadline].filter(Boolean).sort()[0]||""),next_step:"Verificar elegibilidade e prazo",status:r.status==="submitted"?"waiting":"decision"});
   for(const r of data.contacts||[])if(r.review_date&&r.next_step&&!r.suppressed&&r.contact_policy!=="blocked"&&!r.canonical_id)add("contacts",r,{due_date:r.review_date,status:"action"});
   for(const r of data.partnerships||[])if(!["declined","closed","paused"].includes(r.stage)&&r.next_step)add("partnerships",r,{artist:({wildchains:"WILDCHAINS",devil:"Devil of a Woman",ambos:"Ambos",agencia:"Caravela Amarela"})[r.scope]||"",due_date:r.next_review_iso||"",status:r.stage==="sent_verified"?"waiting":"action"});
   for(const r of data.work_items||[]){
@@ -58,7 +63,7 @@
   const soon=planned.filter(x=>x.start_date<=horizon.toISOString().slice(0,10));
   const unpaid=get("finance").filter(x=>x.status==="due");
   const campaigns=get("press_plans").filter(x=>["planned","in_progress"].includes(x.status));
-  const opportunities=get("opportunities").filter(x=>["research","interesting","preparing","submitted"].includes(x.status)&&x.availability!=="closed_verified");
+  const opportunities=get("opportunities").filter(x=>activeOpportunity(x,today));
   const partnerships=get("partnerships").filter(x=>!["declined","closed","paused"].includes(x.stage));
   const network=open.filter(x=>x.kind==="contacts").length;
   const counts=mail.counts||{};
@@ -90,5 +95,20 @@
   const focus=relevant.filter(x=>x.bucket==="action"||x.bucket==="decision").sort((a,b)=>Number(b.overdue)-Number(a.overdue)||Number(b.priority==="high")-Number(a.priority==="high")||(a.due_date||"9999").localeCompare(b.due_date||"9999")||String(a.title).localeCompare(String(b.title),"pt-PT"));
   return {areas,focus,waiting:relevant.filter(x=>x.bucket==="waiting"),planned:relevant.filter(x=>x.bucket==="upcoming"),upcoming,all:items};
  }
- const api={project,ownerKey,overview};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.CaravelaWorkModel=api;
+ // Compare versions, not last-seen timestamps. No persistent browser storage.
+ function changes(previous,next,now=Date.now(),missing=[]){
+  const excluded=new Set(missing),rows=[];
+  for(const [kind,items] of Object.entries(next||{})){
+   if(excluded.has(kind)||!Array.isArray(items))continue;
+   const old=new Map((previous?.[kind]||[]).map(x=>[x.id,x]));
+   for(const r of items){
+    if(!r.id||!r.revision||!Number.isFinite(r.updated_ms)||r.updated_ms<=0)continue;
+    const before=old.get(r.id);
+    if(previous?before?.revision===r.revision:r.updated_ms<now-7*86400000)continue;
+    rows.push({kind,record:r,artist:r.artist||"",title:r.title||r.contact_name||r.name||"Registo",updated_ms:r.updated_ms,change:previous?(before?"Atualizado":"Novo"):"Atualização recente"});
+   }
+  }
+  return rows.sort((a,b)=>b.updated_ms-a.updated_ms);
+ }
+ const api={project,ownerKey,overview,activeOpportunity,changes};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.CaravelaWorkModel=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

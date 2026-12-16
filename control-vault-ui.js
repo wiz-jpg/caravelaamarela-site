@@ -49,7 +49,7 @@
   async function api(path,options={}){
     const method=options.method||"GET";
     const cacheable=method==="GET"&&!!window.CaravelaControlSession?.authenticated&&
-      (/^native\/(contacts|booking|finance|opportunities|press_plans|booking_reviews|agenda|work_items|archive)$/.test(path)||
+      (/^native\/(contacts|booking|finance|opportunities|press_plans|booking_reviews|agenda|work_items|campaigns|archive)$/.test(path)||
        path==="partnerships"||path==="ops/overview"||path.startsWith("mail/review-tasks?"));
     if(method!=="GET")clearReadCache();
     if(!cacheable){try{return await fetchApi(path,options)}finally{if(method!=="GET")clearReadCache()}}
@@ -149,7 +149,7 @@
   };
   window.CaravelaNativeTransport={
     request(kind,method="GET",entry=null){
-      if(!["contacts","booking","finance","opportunities","press_plans","booking_reviews","agenda","work_items","archive","export"].includes(kind)||!["GET","POST","PATCH","DELETE"].includes(method)||
+      if(!["contacts","booking","finance","opportunities","press_plans","booking_reviews","agenda","work_items","campaigns","archive","export"].includes(kind)||!["GET","POST","PATCH","DELETE"].includes(method)||
          (method==="DELETE"&&!["booking","contacts"].includes(kind))||
          ((kind==="archive"||kind==="export")&&method!=="GET"))
         throw Error("Operação CRM inválida.");

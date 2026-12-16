@@ -121,3 +121,19 @@
 
 #control-app .cc-work-top .cc-work-row-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
 #control-app .cc-work-top .cc-work-row-actions button{white-space:normal}
+
+/* Five daily areas; secondary tools remain accessible, not dominant. */
+#control-app .cc-overview-waiting,#control-app .cc-overview-changes{margin:18px 0}
+#control-app .cc-overview-changes .cc-overview-event small{color:#aab8cf;white-space:nowrap;font-size:11px}
+#control-app .cc-agenda-row[data-commitment=confirmed]{border-left:4px solid #86d3aa}
+#control-app .cc-agenda-row[data-commitment=provisional]{border-left:4px solid #e9c462}
+#control-app .cc-agenda-row[data-commitment=professional]{border-left:4px solid #91bdf5}
+#control-app .cc-agenda-row[data-commitment=deadline]{border-left:4px solid #c3a9f4}
+#control-app .cc-agenda-row[data-commitment=unavailable]{border-left:4px solid #ed8e8e}
+#control-app .cc-campaign-panel{display:grid;gap:12px;padding:12px 0}
+#control-app .cc-campaign-panel label{display:grid;gap:5px}
+#control-app .cc-campaign-select{display:flex;align-items:flex-start;gap:10px;padding:9px 0;border-bottom:1px solid #3a4556;overflow-wrap:anywhere}
+#control-app .cc-campaign-select input{width:auto;min-width:18px;margin-top:3px}
+#control-app .cc-campaign-select div{min-width:0;flex:1}
+#control-app .cc-campaign-panel input,#control-app .cc-campaign-panel select{min-height:44px}
+@media(max-width:699px){#control-app .cc-mobile-nav{grid-template-columns:repeat(6,minmax(0,1fr))}#control-app .cc-mobile-nav button small{font-size:10px}#control-app .cc-overview-changes .cc-overview-event small{white-space:normal}}

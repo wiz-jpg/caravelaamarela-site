@@ -2,6 +2,8 @@
  * Append-only manual records. Historical snapshots, Zoho and Sheets are immutable.
  * Statuses require human-entered evidence; email observation never promotes a deal. */
 import {validateWorkItem,workItemId} from "./control-work-items.js";
+import "./control-campaigns.js";
+const Campaign=globalThis.CaravelaCampaigns,CAMPAIGN_OP="crm_campaign_v1";
 const WORK_OP="crm_work_item_v1";
 const CONTACT_OP="crm_contact_v1",BOOKING_OP="crm_booking_v1",FINANCE_OP="crm_finance_v1",OPPORTUNITY_OP="crm_opportunity_v1",PRESS_OP="crm_press_plan_v1",REVIEW_OP="crm_booking_review_v1",AGENDA_OP="crm_agenda_v1";
 const FINANCE_TYPES=new Set(["income","expense"]);
@@ -301,15 +303,15 @@ export function validateNative(kind,input){
   return kind==="contacts"?contact(input):kind==="booking"?booking(input):
     kind==="finance"?finance(input):kind==="opportunities"?opportunity(input):
     kind==="press_plans"?pressPlan(input):
-    kind==="booking_reviews"?bookingReview(input):kind==="agenda"?agenda(input):kind==="work_items"?validateWorkItem(input):null;
+    kind==="booking_reviews"?bookingReview(input):kind==="agenda"?agenda(input):kind==="work_items"?validateWorkItem(input):kind==="campaigns"?Campaign.validate(input):null;
 }
 const operation=kind=>kind==="contacts"?CONTACT_OP:kind==="booking"?BOOKING_OP:
   kind==="finance"?FINANCE_OP:kind==="opportunities"?OPPORTUNITY_OP:
   kind==="press_plans"?PRESS_OP:
-  kind==="booking_reviews"?REVIEW_OP:kind==="agenda"?AGENDA_OP:kind==="work_items"?WORK_OP:null;
+  kind==="booking_reviews"?REVIEW_OP:kind==="agenda"?AGENDA_OP:kind==="work_items"?WORK_OP:kind==="campaigns"?CAMPAIGN_OP:null;
 const prefix=kind=>kind==="contacts"?"crm-contact:":kind==="booking"?"crm-booking:":
   kind==="finance"?"crm-finance:":kind==="opportunities"?"crm-opportunity:":
-  kind==="booking_reviews"?"crm-booking-review:":kind==="agenda"?"crm-agenda:":kind==="work_items"?"crm-work-item:":"crm-press-plan:";
+  kind==="booking_reviews"?"crm-booking-review:":kind==="agenda"?"crm-agenda:":kind==="work_items"?"crm-work-item:":kind==="campaigns"?"crm-campaign:":"crm-press-plan:";
 async function listAll(db,kind){
   const op=operation(kind);
   if(!op)return [];
@@ -424,13 +426,13 @@ export async function nativeExport(env){
  if(!env.ZOHO_DB)return fail("not_found",404);
  try{
   const count=await env.ZOHO_DB.prepare(
-    "SELECT COUNT(*) AS n FROM control_decision_events WHERE operation IN (?,?,?,?,?,?,?,?,?)"
-  ).bind(CONTACT_OP,BOOKING_OP,FINANCE_OP,OPPORTUNITY_OP,PRESS_OP,REVIEW_OP,AGENDA_OP,"partnership_record_v1",WORK_OP).first();
+    "SELECT COUNT(*) AS n FROM control_decision_events WHERE operation IN (?,?,?,?,?,?,?,?,?,?)"
+  ).bind(CONTACT_OP,BOOKING_OP,FINANCE_OP,OPPORTUNITY_OP,PRESS_OP,REVIEW_OP,AGENDA_OP,"partnership_record_v1",WORK_OP,CAMPAIGN_OP).first();
   if((count?.n||0)>15000)return fail("export_event_limit",409);
   const result=await env.ZOHO_DB.prepare(
     "SELECT id,entity_id,artist_name,operation,decision,rationale,evidence_json,created_ms "+
-    "FROM control_decision_events WHERE operation IN (?,?,?,?,?,?,?,?,?) ORDER BY created_ms ASC,rowid ASC LIMIT 15001"
-  ).bind(CONTACT_OP,BOOKING_OP,FINANCE_OP,OPPORTUNITY_OP,PRESS_OP,REVIEW_OP,AGENDA_OP,"partnership_record_v1",WORK_OP).all();
+    "FROM control_decision_events WHERE operation IN (?,?,?,?,?,?,?,?,?,?) ORDER BY created_ms ASC,rowid ASC LIMIT 15001"
+  ).bind(CONTACT_OP,BOOKING_OP,FINANCE_OP,OPPORTUNITY_OP,PRESS_OP,REVIEW_OP,AGENDA_OP,"partnership_record_v1",WORK_OP,CAMPAIGN_OP).all();
   const events=result.results||[];
   if(events.length!==(count?.n||0))return fail("export_incomplete",503);
   return out({schema:"caravela.crm.native-backup.v1",exported_at:new Date().toISOString(),
@@ -456,7 +458,7 @@ function appendRevision(db,kind,id,record,actor,revision,mailReview=null){
       "AND t.message_id=? AND t.status='pending' AND t.revision=? "+
       "AND s.topic='booking' AND s.confidence='rule_based' AND lower(s.external_email)=?)":"");
   const query=db.prepare(changeSql).bind(eventId,entity,
-    kind==="booking"||kind==="finance"||kind==="opportunities"||kind==="press_plans"||kind==="booking_reviews"||kind==="agenda"||kind==="work_items"?record.artist:null,op,
+    kind==="booking"||kind==="finance"||kind==="opportunities"||kind==="press_plans"||kind==="booking_reviews"||kind==="agenda"||kind==="work_items"||kind==="campaigns"?record.artist:null,op,
     kind==="contacts"?record.contact_policy:record.stage||record.status||record.decision,
     record.next_step||"Atualização manual",JSON.stringify(record),now,
     entity,op,...(revision?[revision]:[]),
@@ -505,7 +507,7 @@ export async function handleNative(request,env,url,route,{canRead=false,canWrite
   let input;
   try{
     const raw=await request.text();
-    if(raw.length>6500)return fail("payload_too_large",413);
+    if(raw.length>(kind==="campaigns"?110000:6500))return fail("payload_too_large",413);
     input=JSON.parse(raw);
   }catch{return fail("invalid_json",400);}
   if(request.method==="DELETE"&&kind==="contacts"){
@@ -573,7 +575,7 @@ export async function handleNative(request,env,url,route,{canRead=false,canWrite
   if(!record)return fail("invalid_record",422);
   const id=kind==="work_items"&&record.source_ref?await workItemId(record.source_ref):request.method==="POST"?
     (kind==="contacts"&&LEGACY_ID.test(input.id)?input.id:
-      (mailReview||bridgeCreate||kind==="booking_reviews"||kind==="agenda"||kind==="work_items")&&UUID.test(input.id||"")?input.id:crypto.randomUUID()):input.id;
+      (mailReview||bridgeCreate||kind==="booking_reviews"||kind==="agenda"||kind==="work_items"||kind==="campaigns")&&UUID.test(input.id||"")?input.id:crypto.randomUUID()):input.id;
   if(!validId(id))return fail("invalid_id",422);
   // Do not allow hand-crafted historical references for newly created records.
   if(request.method==="POST"&&kind==="contacts"&&record.origin_id&&record.origin_id!==id)
@@ -626,7 +628,7 @@ export async function handleNative(request,env,url,route,{canRead=false,canWrite
     if(kind==="booking_reviews"&&found&&found.source_key!==record.source_key)
       return fail("review_source_immutable",409);
     if(request.method==="POST"&&found){
-      if(["agenda","work_items"].includes(kind)&&JSON.stringify(validateNative(kind,found))===JSON.stringify(record))return out({ok:true,record:found,already_applied:true,append_only:true});
+      if(["agenda","work_items","campaigns"].includes(kind)&&JSON.stringify(validateNative(kind,found))===JSON.stringify(record))return out({ok:true,record:found,already_applied:true,append_only:true});
       return fail("record_exists",409);
     }
     if(kind==="contacts"){
@@ -717,6 +719,23 @@ export async function handleNative(request,env,url,route,{canRead=false,canWrite
           (x.emails||[]).some(email=>email.toLowerCase()===record.contact_email.toLowerCase())&&
           legacyPolicy(x)!=="allowed"))
           return fail("contact_email_review_required",422);
+      }
+    }
+    if(kind==="campaigns"){
+      if(request.method==="POST"){
+        if(record.status!=="prepared")return fail("campaign_prepare_first",422);
+        const [arch,nativeContacts,bookings]=await Promise.all([nativeArchive(env),listAll(env.ZOHO_DB,"contacts"),listAll(env.ZOHO_DB,"booking")]);
+        if(!arch.ok)return fail("campaign_archive_unavailable",503);
+        const archive=await arch.json();if(!archive.active)return fail("campaign_archive_unavailable",409);
+        const contacts=Campaign.mergeContacts(archive.contacts||[],nativeContacts);
+        const stamp=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Lisbon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+        const allowed=Campaign.candidates({contacts,bookings,actions:archive.actions||[],campaigns:before,year:record.year,artist:record.artist,mode:record.mode,today:stamp});
+        const keys=new Set(allowed.map(x=>x.id+"|"+x.email));
+        if(record.recipients.some(x=>!keys.has(x.id+"|"+x.email)))return fail("campaign_recipient_changed",409);
+      }else{
+        if(!found||JSON.stringify(found.recipients)!==JSON.stringify(record.recipients)||found.mode!==record.mode||found.year!==record.year||found.artist!==record.artist)return fail("campaign_membership_immutable",409);
+        const transitions={prepared:["prepared","sent_reported","closed"],sent_reported:["sent_reported","closed"],closed:["closed"]};
+        if(!transitions[found.status]?.includes(record.status))return fail("campaign_status_invalid",409);
       }
     }
     if(kind==="finance"&&record.booking_id){

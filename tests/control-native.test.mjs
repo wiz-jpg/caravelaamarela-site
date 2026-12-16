@@ -564,3 +564,17 @@ test("internal notes are append-only, authenticated, linked to real records and 
  const exp=await (await req("export")).json();assert.ok(exp.events.some(x=>x.operation==="crm_internal_note_v1"));
  const after=await (await req("booking")).json();assert.equal(after.records[0].revision,record.revision);
 });
+
+test("booking correspondence context is source-bound, idempotent and never changes commercial state",async()=>{
+ const {appendBookingContext}=await import("../control-native.js");
+ const b=await req("booking","POST",deal());const record=(await b.json()).record;
+ const source={id:record.id,contact_email:"venue@example.pt",summary:"Asked for availability; no agreement.",source_ref:"gmail:abcdef1234567890",source_version:"abcdef1234567891",source_date:"2026-12-15"};
+ const link="https://mail.google.com/mail/u/0/#all/"+source.source_version;
+ assert.equal((await appendBookingContext(env,source,link)).status,201);
+ assert.equal((await appendBookingContext(env,source,link)).already_applied,true);
+ assert.equal((await appendBookingContext(env,{...source,summary:"Changed"},link)).status,409);
+ assert.equal((await appendBookingContext(env,{...source,contact_email:"other@example.pt"},link)).status,409);
+ assert.equal((await appendBookingContext(env,source,"https://other.example/#all/"+source.source_version)).status,422);
+ const d=await (await req("history?kind=booking&id="+record.id)).json();assert.equal(d.entries.filter(e=>e.type==="note").length,1);assert.equal(d.entries.find(e=>e.type==="note").source_date,source.source_date);
+ assert.equal((await (await req("booking")).json()).records[0].revision,record.revision);
+});

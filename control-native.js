@@ -477,6 +477,33 @@ async function campaignCandidates(env,record,campaigns){
   const stamp=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Lisbon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   return Campaign.candidates({contacts,bookings,actions:archive.actions||[],campaigns,year:record.year,artist:record.artist,mode:record.mode,today:stamp,excludeCampaign:record.id||""});
 }
+// The private Sheets bridge may append a concise, source-identified summary to an
+// existing booking. It cannot change the booking itself or impersonate a teammate.
+export function validateBookingContext(r,evidence){
+ if(!r||!UUID.test(r.id||"")||!EMAIL.test(r.contact_email||"")||typeof r.summary!=="string"||!r.summary.trim()||r.summary.length>1500||
+   !/^gmail:[a-f0-9]{8,40}$/.test(r.source_ref||"")||!/^[a-f0-9]{8,40}$/.test(r.source_version||"")||!r.source_date||!day(r.source_date))return null;
+ let url;try{url=new URL(evidence)}catch{return null}
+ if(url.protocol!=="https:"||url.hostname!=="mail.google.com"||url.username||url.password||!url.hash.endsWith("/"+r.source_version)||evidence.length>450)return null;
+ return {id:r.id,contact_email:r.contact_email.toLowerCase(),summary:r.summary.trim(),source_ref:r.source_ref,source_version:r.source_version,source_date:r.source_date,evidence_reference:evidence};
+}
+export async function appendBookingContext(env,input,evidence){
+ const r=validateBookingContext(input,evidence);if(!r)return {ok:false,status:422,error:"invalid_context"};
+ const db=env.ZOHO_DB,entity=prefix("booking")+r.id;
+ try{
+  const current=await db.prepare("SELECT evidence_json FROM control_decision_events WHERE entity_id=? AND operation=? ORDER BY created_ms DESC,rowid DESC LIMIT 1").bind(entity,BOOKING_OP).first();
+  let booking;try{booking=JSON.parse(current?.evidence_json||"null")}catch{}
+  if(!booking||booking.deleted||String(booking.contact_email||"").toLowerCase()!==r.contact_email)return {ok:false,status:409,error:"booking_context_identity_changed"};
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("caravela-booking-context-v1:"+r.id+":"+r.source_version))),x=>x.toString(16).padStart(2,"0")).join("");
+  const id=digest.slice(0,8)+"-"+digest.slice(8,12)+"-5"+digest.slice(13,16)+"-a"+digest.slice(17,20)+"-"+digest.slice(20,32);
+  const payload=JSON.stringify({author:"Resumo da correspondência",text:r.summary,source_ref:r.source_ref,source_version:r.source_version,source_date:r.source_date,evidence_reference:r.evidence_reference});
+  const now=Date.now();
+  const write=await db.prepare("INSERT OR IGNORE INTO control_decision_events(id,entity_id,artist_name,operation,decision,rationale,evidence_json,created_ms) VALUES(?,?,?,?,?,?,?,?)").bind(id,entity,booking.artist||null,NOTE_OP,"note","Resumo de correspondência",payload,now).run();
+  if(Number(write?.meta?.changes??write?.changes)===1)return {ok:true,status:201,record:{id}};
+  const old=await db.prepare("SELECT entity_id,operation,evidence_json FROM control_decision_events WHERE id=?").bind(id).first();
+  if(old?.entity_id===entity&&old.operation===NOTE_OP&&old.evidence_json===payload)return {ok:true,status:200,already_applied:true,record:{id}};
+  return {ok:false,status:409,error:"booking_context_conflict"};
+ }catch{return {ok:false,status:503,error:"booking_context_unavailable"}}
+}
 async function handleHistory(request,env,url,{canRead,canWrite,actor}){
  if(!canRead||!env.ZOHO_DB)return fail("forbidden",403);
  const kind=url.searchParams.get("kind"),id=url.searchParams.get("id"),op=operation(kind);
@@ -492,7 +519,7 @@ async function handleHistory(request,env,url,{canRead,canWrite,actor}){
    const entries=[];
    for(const e of events.slice(0,60)){
     let r;try{r=JSON.parse(e.evidence_json)}catch{continue}
-    if(e.operation===NOTE_OP){entries.push({id:e.id,type:"note",created_ms:e.created_ms,author:r.author,text:r.text});continue}
+    if(e.operation===NOTE_OP){entries.push({id:e.id,type:"note",created_ms:e.created_ms,author:r.author,text:r.text,source_date:r.source_date||"",evidence_reference:r.evidence_reference||""});continue}
     entries.push({id:e.id,type:"revision",created_ms:e.created_ms,state:r.stage||r.status||r.contact_policy||"",next_step:r.next_step||"",notes:r.notes||"",event_date:r.event_date||r.start_date||"",due_date:r.due_date||r.review_date||"",fee_amount:r.fee_amount??null,conditions:r.conditions||""});
    }
    return out({ok:true,entries,truncated:events.length>60});

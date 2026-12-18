@@ -1,6 +1,7 @@
 /* Caravela Control native working records — Preview only.
  * Append-only manual records. Historical snapshots, Zoho and Sheets are immutable.
  * Statuses require human-entered evidence; email observation never promotes a deal. */
+import {ALERT_OP} from "./control-mail-alerts.js";
 import {validateWorkItem,workItemId} from "./control-work-items.js";
 import "./control-campaigns.js";
 const Campaign=globalThis.CaravelaCampaigns,CAMPAIGN_OP="crm_campaign_v1";
@@ -426,13 +427,13 @@ export async function nativeExport(env){
  if(!env.ZOHO_DB)return fail("not_found",404);
  try{
   const count=await env.ZOHO_DB.prepare(
-    "SELECT COUNT(*) AS n FROM control_decision_events WHERE operation IN (?,?,?,?,?,?,?,?,?,?,?)"
-  ).bind(CONTACT_OP,BOOKING_OP,FINANCE_OP,OPPORTUNITY_OP,PRESS_OP,REVIEW_OP,AGENDA_OP,"partnership_record_v1",WORK_OP,CAMPAIGN_OP,NOTE_OP).first();
+    "SELECT COUNT(*) AS n FROM control_decision_events WHERE operation IN (?,?,?,?,?,?,?,?,?,?,?,?)"
+  ).bind(CONTACT_OP,BOOKING_OP,FINANCE_OP,OPPORTUNITY_OP,PRESS_OP,REVIEW_OP,AGENDA_OP,"partnership_record_v1",WORK_OP,CAMPAIGN_OP,NOTE_OP,ALERT_OP).first();
   if((count?.n||0)>15000)return fail("export_event_limit",409);
   const result=await env.ZOHO_DB.prepare(
     "SELECT id,entity_id,artist_name,operation,decision,rationale,evidence_json,created_ms "+
-    "FROM control_decision_events WHERE operation IN (?,?,?,?,?,?,?,?,?,?,?) ORDER BY created_ms ASC,rowid ASC LIMIT 15001"
-  ).bind(CONTACT_OP,BOOKING_OP,FINANCE_OP,OPPORTUNITY_OP,PRESS_OP,REVIEW_OP,AGENDA_OP,"partnership_record_v1",WORK_OP,CAMPAIGN_OP,NOTE_OP).all();
+    "FROM control_decision_events WHERE operation IN (?,?,?,?,?,?,?,?,?,?,?,?) ORDER BY created_ms ASC,rowid ASC LIMIT 15001"
+  ).bind(CONTACT_OP,BOOKING_OP,FINANCE_OP,OPPORTUNITY_OP,PRESS_OP,REVIEW_OP,AGENDA_OP,"partnership_record_v1",WORK_OP,CAMPAIGN_OP,NOTE_OP,ALERT_OP).all();
   const events=result.results||[];
   if(events.length!==(count?.n||0))return fail("export_incomplete",503);
   return out({schema:"caravela.crm.native-backup.v1",exported_at:new Date().toISOString(),

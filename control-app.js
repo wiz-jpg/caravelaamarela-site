@@ -18,6 +18,7 @@
     '<div class="cc-logo"><span class="cc-mark">C</span><div><strong>CARAVELA<br>CONTROL</strong><small>Gestão da agência</small></div></div>' +
     '<nav class="cc-nav" aria-label="Navegação principal"><div class="cc-nav-label">Trabalho diário</div>' +
     '<button type="button" data-view="dashboard"><span class="cc-nav-symbol">◫</span><span class="cc-nav-text">Início</span></button>' +
+    '<button type="button" data-view="inbox" data-min-role="manager"><span class="cc-nav-symbol">✉</span><span class="cc-nav-text">Caixa de entrada</span></button>' +
     '<button type="button" data-view="booking" data-min-role="manager"><span class="cc-nav-symbol">◇</span><span class="cc-nav-text">Booking</span></button>' +
     '<button type="button" data-view="agenda" data-min-role="manager"><span class="cc-nav-symbol">▦</span><span class="cc-nav-text">Agenda</span></button>' +
     '<button type="button" data-view="contacts" data-min-role="manager"><span class="cc-nav-symbol">▣</span><span class="cc-nav-text">Contactos</span></button>' +
@@ -59,6 +60,7 @@
   top.after(views);
   const viewInfo = [
     ["dashboard", "Início", ""],
+    ["inbox", "Caixa de entrada", "Resumos da correspondência profissional, ações e follow-ups da equipa."],
     ["press", "Imprensa", "Meios de comunicação, campanhas de lançamento e divulgação de concertos."],
     ["other-contacts", "Rede de contactos", "Artistas, agências, serviços e outras relações."],
     ["contacts", "Contactos", "Pesquisa, seleciona e consulta as entidades da agência. A correspondência está num separador próprio."],

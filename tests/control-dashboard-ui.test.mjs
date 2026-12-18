@@ -199,7 +199,7 @@ test("removing a native Other contact requires confirmation, verified server tom
  const html=get("crm-control.html"),ui=get("control-press-ui.js"),
   native=get("control-native-ui.js"),app=get("control-app.js");
  assert.match(html,/control-press-ui\.js\?v=20261216friendly3/);
- assert.match(html,/control-app\.js\?v=20261216friendly1/);
+ assert.match(html,/control-app\.js\?v=20261218inbox1/);
  assert.match(ui,/async function removeNativeContact\(c\)/);
  assert.match(ui,/!c\?\.revision\|\|c\.origin_id\|\|c\.historical/);
  assert.match(ui,/window\.confirm\(/);

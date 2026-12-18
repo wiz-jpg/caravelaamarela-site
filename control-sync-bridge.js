@@ -1,9 +1,10 @@
 /* Private operational bridge. Read-only Google account; D1 writes via
  * native validators and audit. No external actions or deletions. */
 import {handleNative,nativeArchive,validateNative,validateBookingContext,appendBookingContext} from "./control-native.js";
+import {validateAlert,appendAlert} from "./control-mail-alerts.js";
 const HEAD=["update_id","created_at","kind","operation","record_json","evidence_reference"];
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const KINDS=new Set(["contacts","booking","agenda","opportunities","press_plans","work_items","booking_context"]);
+const KINDS=new Set(["contacts","booking","agenda","opportunities","press_plans","work_items","booking_context","mail_alerts"]);
 const BRIDGE_VERSION=2;
 const RECHECK=new Set(["invalid_origin","bridge_operation_forbidden","invalid_id","invalid_record","invalid_native_record","revision_conflict","record_exists","possible_duplicate","possible_duplicate_contact","historical_contact_exists","existing_contact","invalid_patch"]);
 const isPlain=x=>!!x&&typeof x==="object"&&!Array.isArray(x);
@@ -71,6 +72,7 @@ export function prepare(row,state){
  const k=row.k,r={...row.record},all=state[k]||[];
  const label=title(k,r);
  const result=(state,reason,record=null)=>({state,reason,title:label,record});
+ if(k==="mail_alerts"){const validated=row.op==="create"?validateAlert(r,row.evidence):null;return validated?result("apply","mail_alert",validated):result("review","invalid_mail_alert")}
  if(k==="booking_context"){const validated=row.op==="create"?validateBookingContext(r,row.evidence):null;return validated?result("apply","booking_context",validated):result("review","invalid_context")}
  const found=k==="work_items"&&row.op==="patch"&&r.source_ref?all.find(x=>x.source_ref===r.source_ref):all.find(x=>x.id===r.id);
  if(row.op==="patch"&&k==="work_items"){
@@ -200,7 +202,7 @@ export async function processBridge(env,values,{limit=4}={}){
  let created=0,patched=0,review=0,preserved=0;
  const outcomes=[];
  if(pending.length){
-  const kinds=new Set(batch.map(x=>x.k).filter(k=>k!=="booking_context"));
+  const kinds=new Set(batch.map(x=>x.k).filter(k=>k!=="booking_context"&&k!=="mail_alerts"));
   if(kinds.has("contacts")||kinds.has("booking")){
    kinds.add("contacts");const archive=await (await nativeArchive(env)).json();
    if(!archive.ok)throw Error("bridge_archive_unavailable");state.archive=archive.contacts||[];
@@ -210,7 +212,7 @@ export async function processBridge(env,values,{limit=4}={}){
    const p=prepare(row,state);
    let outcome=p.state,reason=p.reason;
    if(p.state==="apply"){
-    const d=row.k==="booking_context"?await appendBookingContext(env,p.record,row.evidence):await native(env,row.k,row.op==="create"?"POST":"PATCH",p.record);
+    const d=row.k==="mail_alerts"?await appendAlert(env,p.record,row.evidence):row.k==="booking_context"?await appendBookingContext(env,p.record,row.evidence):await native(env,row.k,row.op==="create"?"POST":"PATCH",p.record);
     if(!d.ok){
      if(d.status>=500)throw Error("bridge_native_write_failed");
      outcome="review";reason=clean(d.error||"native_rejected").slice(0,80);

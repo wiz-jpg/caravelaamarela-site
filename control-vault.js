@@ -8,6 +8,7 @@ import { contactReviewHandler } from "./control-contact-review.js";
 import { handleFestivalSearch } from "./control-festival-search.js";
 import { handleMailReviewTasks, handleResolveMailBooking } from "./control-review-tasks.js";
 import { handleMailDrafts } from "./control-mail-drafts.js";
+import { handleMailAlerts } from "./control-mail-alerts.js";
 import { backupOperational } from "./control-operational-backup.js";
 /* Caravela Control vault. Private Preview only; no destructive or outbound operations. */
 const CONTROL_HOST="feature-zoho-mail-readonly-o.caravelaamarela-site.pages.dev";
@@ -149,6 +150,7 @@ export async function handleControl(request,env,url,zohoReader) {
   const mailTaskRoute=route==="mail/review-tasks";
   const mailResolveRoute=route==="mail/resolve-booking";
   const mailDraftRoute=route==="mail/drafts";
+  const mailAlertRoute=route==="mail/alerts";
   const nativeArchiveRoute=route==="native/archive";
   const nativeExportRoute=route==="native/export";
   const nativeRoute=route==="native/contacts"||route==="native/booking"||route==="native/finance"||route==="native/opportunities"||route==="native/press_plans"||route==="native/booking_reviews"||route==="native/agenda"||route==="native/work_items"||route==="native/campaigns"||route==="native/history";
@@ -157,7 +159,7 @@ export async function handleControl(request,env,url,zohoReader) {
   const partnershipRoute=route==="partnerships"&&
     (request.method==="GET"||request.method==="POST"||request.method==="PATCH");
   if(!hasAdmin&&!cron&&!limitedReads.has(route)&&
-     !(hasManager&&(syncRoutes.has(route)||partnershipRoute||nativeRoute||nativeArchiveRoute||contactReviewRoute||mailTaskRoute||mailResolveRoute||mailDraftRoute||festivalRadarRoute)))
+     !(hasManager&&(syncRoutes.has(route)||partnershipRoute||nativeRoute||nativeArchiveRoute||contactReviewRoute||mailTaskRoute||mailResolveRoute||mailDraftRoute||mailAlertRoute||festivalRadarRoute)))
     return reject("forbidden",403);
   if(route==="partnerships"&&!hasManager)return reject("forbidden",403);
   if(nativeRoute&&!hasManager)return reject("forbidden",403);
@@ -165,6 +167,7 @@ export async function handleControl(request,env,url,zohoReader) {
   if(festivalRadarRoute&&!hasManager)return reject("forbidden",403);
   if(mailTaskRoute&&!hasManager)return reject("forbidden",403);
   if(mailResolveRoute&&!hasManager)return reject("forbidden",403);
+  if(mailAlertRoute&&!hasManager)return reject("forbidden",403);
   if(mailDraftRoute&&!hasManager)return reject("forbidden",403);
   if(nativeArchiveRoute&&!hasManager)return reject("forbidden",403);
   if(nativeExportRoute&&!hasAdmin)return reject("forbidden",403);
@@ -178,6 +181,7 @@ export async function handleControl(request,env,url,zohoReader) {
   if(mailResolveRoute)return handleResolveMailBooking(request,env,url,{
     actor:user?.id||(admin?"legacy_admin":"")
   });
+  if(mailAlertRoute)return handleMailAlerts(request,env,url,user?.id||(admin?"legacy_admin":""));
   if(mailDraftRoute)return handleMailDrafts(request,env,url,{
     actor:user?.id||(admin?"legacy_admin":"")
   });

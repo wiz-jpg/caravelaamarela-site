@@ -82,8 +82,9 @@ function taskActions(r){
  const controls=mk("div",undefined,"cc-work-row-actions cc-task-actions");
  if(r.bucket!=="done"){
   const target=r.members?.length>1?r:r.members?.[0]||r;
+  if(["ongoing","waiting","upcoming"].includes(r.bucket))controls.append(button("Mover para «A fazer»",()=>edit(target,"action")));
   if(r.bucket==="ongoing"){
-   controls.append(button("Editar acompanhamento",()=>edit(target,"ongoing")),button("Concluir",()=>edit(target,"done"),"cc-task-complete"));
+   controls.append(button("Editar acompanhamento",()=>edit(target,"ongoing")),button("Passar para follow-up",()=>edit(target,"waiting")),button("Concluir",()=>edit(target,"done"),"cc-task-complete"));
   }else if(r.members?.length>1){
    controls.append(button(r.bucket==="waiting"?"Reagendar follow-up":"Passar para follow-up",()=>edit(r,"waiting")),button("Passar para on going",()=>edit(r,"ongoing")));
   }else controls.append(button("Concluir",()=>edit(target,"done"),"cc-task-complete"),button(r.bucket==="waiting"?"Reagendar follow-up":"Passar para follow-up",()=>edit(target,"waiting")),button("Passar para on going",()=>edit(target,"ongoing")),button("Cancelar",()=>edit(target,"cancelled"),"cc-task-cancel"));
@@ -192,7 +193,7 @@ async function load(force=false){
 function edit(r,intent=""){
  const finance=model.isFinancialWork(r)||r.financeReview===true;
  if(!window.CaravelaControlSession?.authenticated||editorBusy)return;
- modal.replaceChildren();const form=mk("form",undefined,"cc-work-form");form.append(mk("h2",intent==="done"?"Concluir ação":intent==="waiting"?"Passar para follow-up":intent==="ongoing"?"Acompanhamento on going":intent==="cancelled"?"Cancelar ação":r.title?"Próximo passo":"Registo rápido"));
+ modal.replaceChildren();const form=mk("form",undefined,"cc-work-form");form.append(mk("h2",intent==="action"?"Mover para «A fazer»":intent==="done"?"Concluir ação":intent==="waiting"?"Passar para follow-up":intent==="ongoing"?"Acompanhamento on going":intent==="cancelled"?"Cancelar ação":r.title?"Próximo passo":"Registo rápido"));
  const field=(label,key,value,options=null,area=false)=>{
   const lab=mk("label",label),el=mk(options?"select":area?"textarea":"input");
   if(options){for(const [v,t] of options){const o=mk("option",t);o.value=v;el.append(o)}
@@ -204,6 +205,10 @@ function edit(r,intent=""){
  const artist=field("Artista / âmbito","artist",r.artist||"Caravela Amarela",[["Caravela Amarela","Agência"],["WILDCHAINS","WILDCHAINS"],["Devil of a Woman","Devil of a Woman"],["Ambos","Ambos"],["Ana Beatriz","Ana Beatriz"]]);
  const step=field("Próximo passo","next_step",r.next_step,null,true);step.required=true;
   const due=field("Rever em","due_date",intent==="waiting"&&(!r.due_date||r.due_date<=today())?model.plusDays(today(),7):r.due_date);
+ if(intent==="action"){
+  due.max=today();
+  if(due.value>due.max)due.value=due.max;
+ }
  const status=field("Estado","status",intent||r.status||"action",Object.entries({action:"A fazer",waiting:"Follow-up",ongoing:"On going",decision:"A decidir",done:"Concluído",cancelled:"Cancelado"}));
  const options=mk("details",undefined,"cc-work-optional");options.append(mk("summary","Detalhes opcionais"));
  const priority=field("Prioridade","priority",r.priority||"medium",[["high","Alta"],["medium","Normal"],["low","Baixa"]]);options.append(priority.closest("label"));
@@ -215,7 +220,7 @@ function edit(r,intent=""){
   else if(intent==="waiting"){due.required=true;notes.closest("label").hidden=true;}
   else if(intent==="ongoing"){notes.closest("label").hidden=true;}
  }
- form.append(mk("small",intent==="cancelled"?"Cancela apenas esta ação. Não cancela concertos, propostas nem pagamentos. Se a ficha original mudar, a ação pode voltar a aparecer.":intent==="done"?finance?"Conclui apenas a revisão. Não marca pagamentos como liquidados.":"Conclui apenas esta ação; o estado do concerto ou da negociação não muda.":intent==="ongoing"?"Acompanhamento de detalhes / logística. A data de revisão é opcional; não altera a confirmação comercial.":"O follow-up exige uma data de revisão. A ficha comercial permanece inalterada."));
+ form.append(mk("small",intent==="action"?"A tarefa volta a «A fazer». Uma revisão futura passa para hoje. A data do evento e o estado comercial mantêm-se.":intent==="cancelled"?"Cancela apenas esta ação. Não cancela concertos, propostas nem pagamentos. Se a ficha original mudar, a ação pode voltar a aparecer.":intent==="done"?finance?"Conclui apenas a revisão. Não marca pagamentos como liquidados.":"Conclui apenas esta ação; o estado do concerto ou da negociação não muda.":intent==="ongoing"?"Acompanhamento de detalhes / logística. A data de revisão é opcional; não altera a confirmação comercial.":"O follow-up exige uma data de revisão. A ficha comercial permanece inalterada."));
  const error=mk("p","","status");error.setAttribute("role","status");
  const actions=mk("div",undefined,"cc-work-row-actions"),save=mk("button","Guardar","cc-primary");save.type="submit";actions.append(save,button("Cancelar",()=>{if(!editorBusy)modal.close()}));form.append(error,actions);
  const newId=crypto.randomUUID();
@@ -224,7 +229,7 @@ function edit(r,intent=""){
   try{
    if(status.value==="waiting"&&!due.value)throw Error("Define quando voltar a acompanhar.");
    if(["done","cancelled"].includes(status.value)&&!notes.value.trim())throw Error("Regista o resultado antes de concluir.");
-   const targets=["waiting","ongoing","done"].includes(intent)&&r.members?.length>1?r.members.filter(x=>x.bucket!=="done"):[r];
+   const targets=["action","waiting","ongoing","done"].includes(intent)&&r.members?.length>1?r.members.filter(x=>x.bucket!=="done"):[r];
    let saved=0;
    for(const target of targets){
     const existing=target.overlay||(target.kind==="work_items"&&target.revision?target:null);
@@ -235,12 +240,14 @@ function edit(r,intent=""){
     saved++;
    }
    if(status.value==="waiting"||status.value==="ongoing"){filter=status.value;expanded=true;showHistory=false;}
+   if(status.value==="action"){filter=due.value>today()?"planned":"focus";expanded=true;showHistory=false;query="";artistFilter="all";}
    const destinationFinance=finance||model.isFinancialWork({...r,title:name.value,next_step:step.value});
    lastLoaded=0;modal.close();window.CaravelaControlApp?.openView(destinationFinance?"finance":"dashboard");if(destinationFinance)window.dispatchEvent(new CustomEvent("caravela-finance-review-saved",{detail:{status:status.value}}));window.dispatchEvent(new Event("caravela-control-work-updated"));void load(true);
   }catch(e){error.textContent=e.message}finally{editorBusy=false;save.disabled=false}
  };
  modal.append(form);if(!modal.open)modal.showModal();
 }
+window.addEventListener("caravela-return-to-focus",e=>{if(e.detail?.kind==="booking")edit(e.detail,"action")});
 window.addEventListener("caravela-finance-edit-review",e=>{if(e.detail?.record&&model.isFinancialWork(e.detail.record))edit({...e.detail.record,financeReview:true},e.detail.intent||"")});
 window.addEventListener("caravela-friendly-edit-task",e=>{if(e.detail?.record?.id)edit({...e.detail.record,kind:"work_items",overlay:e.detail.record})});
 window.addEventListener("caravela-friendly-new-task",()=>edit({kind:"work_items",title:"",status:"action",priority:"medium",channel:"other"}));

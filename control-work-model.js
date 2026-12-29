@@ -97,10 +97,15 @@
   if(["declined","closed","paused"].includes(r.stage)||(r.event_end_date||r.event_date||"9999")<today||!String(r.next_step||"").trim())return false;
   if(r.stage==="confirmed")return true;
   const reported=r.stage==="reply_reported"&&String(r.notes||"").startsWith("Estado indicado pela fonte: confirmed.");
-  const joint=/\bacordo conjunt[oa] confirmad|\b(acordo|contratação) confirmad[oa]/i.test(String(r.next_step||""));
+  const step=String(r.next_step||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  const agreement=/\b(?:acordo|contratacao|concerto|atuacao|data|evento|cachet|proposta|participacao|booking|show)(?: conjunt[oa])? (?:ja )?(?:confirmad[oa]|fechad[oa]|aceite|acertad[oa]|garantid[oa])\b/.test(step);
+  const uncertain=/\b(?:nao|sem|se|caso|a confirmar|por confirmar|pendente de confirmacao|aguardar confirmacao)\b|\?/.test(step);
+  const joint=agreement&&!uncertain;
   // A reported agreement is only operational when a concrete production task is recorded.
   // Commercial verification and proposal-specific evidence remain unchanged.
-  return (reported||joint&&["contact_reported","sent_verified","reply_reported","negotiating"].includes(r.stage)&&!!r.evidence_reference)&&/(log[ií]stic|hor[aá]rio|rider|detalhes t[eé]cnic|produ[cç][aã]o|contrato|fatura|pagamento|alojamento)/i.test(String(r.next_step||""));
+  const details=/\b(?:logistica|horarios?|riders?|detalhes?|producao|contratos?|alojamento|viagens?|transporte|deslocacao|refeicoes|jantar|backline|soundcheck|passagem de som|material promocional|cartaz|credenciais|bilhetes|fatura|pagamento)\b/.test(step);
+  const unresolved=/\b(?:negociar|renegociar|decidir|avaliar|recusar|contraproposta|cancelamento|cancelad[oa]|validar proposta|confirmar disponibilidade)\b/.test(step);
+  return details&&!unresolved&&(reported||joint&&["contact_reported","sent_verified","reply_reported","negotiating"].includes(r.stage)&&!!r.evidence_reference);
  }
  function groupWork(rows,data){
   const bookingRows=rows.filter(r=>r.kind==="booking"&&r.record),others=rows.filter(r=>r.kind!=="booking"||!r.record);
@@ -137,7 +142,7 @@
   }
   for(const r of data.agenda||[])if(r.status==="planned"&&r.kind!=="unavailable"&&(r.end_date>=today||r.kind==="deadline"))add("agenda",r,{due_date:r.start_date,next_step:r.kind==="deadline"?"Cumprir ou rever prazo":"Preparar compromisso",status:r.kind==="deadline"?"action":"waiting"});
   for(const r of data.finance||[])if(r.status==="due"||r.status==="planned"&&overlays.has("finance:"+r.id))add("finance",r,{next_step:r.type==="income"?"Confirmar recebimento":"Verificar pagamento",status:"action"});
-  for(const r of data.press_plans||[])if(["planned","in_progress"].includes(r.status))add("press_plans",r,{next_step:"Preparar divulgação",due_date:r.review_date||r.event_date||"",status:"action"});
+  for(const r of data.press_plans||[])if(["planned","in_progress"].includes(r.status))add("press_plans",r,{next_step:"Preparar divulgação",due_date:r.review_date||r.event_date||"",status:r.status==="in_progress"?"ongoing":"action"});
   for(const r of data.opportunities||[])if(activeOpportunity(r,today))add("opportunities",r,{due_date:r.status==="submitted"?(r.review_date||""):([r.review_date,r.deadline].filter(Boolean).sort()[0]||""),next_step:"Verificar elegibilidade e prazo",status:r.status==="submitted"?"waiting":"decision"});
   for(const r of data.contacts||[])if(r.review_date&&r.next_step&&!r.suppressed&&r.contact_policy!=="blocked"&&!r.canonical_id)add("contacts",r,{due_date:r.review_date,status:"action"});
   for(const r of data.campaigns||[])if(r.status!=="closed")add("campaigns",r,{title:r.title,due_date:r.review_date||"",status:r.status==="sent_reported"?"waiting":"action",next_step:"Acompanhar campanha"});

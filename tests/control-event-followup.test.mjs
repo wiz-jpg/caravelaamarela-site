@@ -4,6 +4,19 @@ import {createRequire} from "node:module";
 const require=createRequire(import.meta.url);
 const model=require("../control-work-model.js");
 const today="2026-12-29";
+test("logistics and active press move to ongoing, explicit action wins on reload",()=>{
+ const r={...a,stage:"reply_reported",next_step:"Data fechada. Combinar transporte e jantar."};
+ const data={booking:[r],press_plans:[{id:"p",status:"in_progress",title:"Campanha"}]};
+ assert.equal(model.overview(data,today).ongoing.length,2);
+ for(const next_step of ["Se a data for confirmada, combinar transporte","Data fechada? Rever transporte","Data fechada. Renegociar contrato"]){
+  assert.equal(model.overview({booking:[{...r,next_step}]},today).focus.length,1);
+ }
+ data.work_items=[{source_ref:"booking:a",source_version:"v1",status:"action",due_date:today}];
+ const view=model.overview(data,today);
+ assert.equal(view.focus.length,1);
+ assert.equal(view.ongoing.length,1);
+ assert.equal(view.focus[0].record.stage,"reply_reported");
+});
 const booking=(id,artist,subject,extra={})=>({id,revision:"v1",contact_name:"Example Moto Clube",artist,subject,booking_year:"2027",event_date:"2027-06-18",stage:"contact_reported",evidence_type:"sent_message",evidence_reference:"https://mail.google.com/mail/u/0/#all/abcd1234",last_contact_date:"2026-12-10",due_date:"2026-12-15",next_step:"Acompanhar proposta",...extra});
 const a=booking("a","WILDCHAINS","Concentração — proposta individual");
 const b=booking("b","WILDCHAINS + Devil of a Woman","Concentração — alternativa double bill");

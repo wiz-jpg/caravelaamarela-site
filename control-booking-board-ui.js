@@ -69,6 +69,12 @@
   const sent=["contact_reported","sent_verified"].includes(r.stage);
   return {due:task?task.due_date:sent?window.CaravelaWorkModel?.suggestFollowup(r,today())||r.due_date:r.due_date,step:task?task.next_step:r.next_step,waiting:task?.status==="waiting",finished:["done","cancelled"].includes(task?.status)};
  }
+ function returnToFocus(work){
+  const b=el("button","Mover para «A fazer»","cc-neutral");
+  b.type="button";
+  b.onclick=e=>{e.stopPropagation();window.dispatchEvent(new CustomEvent("caravela-return-to-focus",{detail:work}))};
+  return b;
+ }
  function groupedCard(entries){
   const first=entries[0],model=window.CaravelaWorkModel,records=entries.map(e=>e.item.record);
   const card=el("article",undefined,"cc-board-item cc-board-real");
@@ -77,6 +83,7 @@
   const date=records[0].event_date;if(date)card.append(el("small","Evento: "+date));
   const operational=first.key==="logistics"&&operationalByKey.get(model.bookingEventKey(records[0]));
   if(operational){
+   card.append(returnToFocus(operational));
    card.append(el("span","Acompanhamento operacional","cc-ongoing-label"),el("p","Próximo passo: "+operational.next_step,"cc-board-action-label"));
    if(operational.due_date)card.append(el("small","Rever em: "+operational.due_date+(operational.overdue?" · em atraso":"")));
   }else{
@@ -116,7 +123,7 @@
    if(date)card.append(el("small",(item.past&&key==="confirmed"?"Já realizado: ":"Concerto: ")+date+(r.event_end_date&&r.event_end_date!==date?" a "+r.event_end_date:"")));
    const operational=key==="logistics"&&operationalByKey.get(window.CaravelaWorkModel?.bookingEventKey(r));
    const action=operational?{step:operational.next_step,due:operational.due_date,finished:false}:effective(r);
-   if(operational)card.append(el("span","Acompanhamento operacional","cc-ongoing-label"));
+   if(operational)card.append(el("span","Acompanhamento operacional","cc-ongoing-label"),returnToFocus(operational));
    if(["ongoing","logistics","planning","suggestions"].includes(key)&&action.step&&!action.finished)
     card.append(el("p","Próximo passo: "+action.step,"cc-board-action-label"));
    if(action.finished)card.append(el("small","Última ação tratada · negociação mantém o seu estado."));

@@ -8,7 +8,7 @@ const button=(text,fn,cls="cc-neutral")=>{const b=mk("button",text,cls);b.type="
 const today=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Lisbon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const labels={booking:"Booking",agenda:"Agenda",finance:"Finanças",press_plans:"Imprensa",opportunities:"Oportunidades",contacts:"Rede",partnerships:"Parcerias",work_items:"Tarefa",campaigns:"Campanha de booking",mail:"Email"};
 const views={booking:"booking",agenda:"agenda",finance:"finance",press_plans:"press",opportunities:"opportunities",contacts:"other-contacts",partnerships:"partnerships",campaigns:"booking",mail:"contacts"};
-const states={action:"A fazer",decision:"A decidir",waiting:"A aguardar",upcoming:"Planeado",done:"Concluído",cancelled:"Cancelado"};
+const states={action:"A fazer",decision:"A decidir",waiting:"A aguardar",ongoing:"On going",upcoming:"Planeado",done:"Concluído",cancelled:"Cancelado"};
 const workspace=mk("section",undefined,"cc-workspace-today"),bar=mk("div",undefined,"cc-work-top"),title=mk("div");
 const refreshButton=button("Atualizar dados",()=>void manualRefresh(),"cc-neutral");
 const topActions=mk("div",undefined,"cc-work-row-actions");
@@ -82,8 +82,12 @@ function proposalList(r){
 function taskActions(r){
  const controls=mk("div",undefined,"cc-work-row-actions cc-task-actions");
  if(r.bucket!=="done"){
-  if(r.members?.length>1)controls.append(button(r.bucket==="waiting"?"Reagendar follow-up":"Passar para follow-up",()=>edit(r,"waiting")));
-  else {const target=r.members?.[0]||r;controls.append(button("Concluir",()=>edit(target,"done"),"cc-task-complete"),button(r.bucket==="waiting"?"Reagendar follow-up":"Passar para follow-up",()=>edit(target,"waiting")),button("Cancelar",()=>edit(target,"cancelled"),"cc-task-cancel"))}
+  const target=r.members?.length>1?r:r.members?.[0]||r;
+  if(r.bucket==="ongoing"){
+   controls.append(button("Editar acompanhamento",()=>edit(target,"ongoing")),button("Concluir",()=>edit(target,"done"),"cc-task-complete"));
+  }else if(r.members?.length>1){
+   controls.append(button(r.bucket==="waiting"?"Reagendar follow-up":"Passar para follow-up",()=>edit(r,"waiting")),button("Passar para on going",()=>edit(r,"ongoing")));
+  }else controls.append(button("Concluir",()=>edit(target,"done"),"cc-task-complete"),button(r.bucket==="waiting"?"Reagendar follow-up":"Passar para follow-up",()=>edit(target,"waiting")),button("Passar para on going",()=>edit(target,"ongoing")),button("Cancelar",()=>edit(target,"cancelled"),"cc-task-cancel"));
  }
  controls.append(button("Info",()=>info(r)));
  return controls;
@@ -121,14 +125,14 @@ function render(){
  }
  const focusHead=mk("div",undefined,"cc-overview-heading");focusHead.append(mk("h3","A fazer e decidir"),mk("small",overview.focus.length+" ações registadas"));list.append(focusHead);
  const filters=mk("div",undefined,"cc-work-filters");
- for(const [key,label,n] of [["focus","A fazer",overview.focus.length],["waiting","Follow-up",overview.waiting.length],["planned","Planeado",overview.planned.length],["all","Tudo",overview.all.filter(x=>x.bucket!=="done").length]]){const b=button(label+" · "+n,()=>{filter=key;expanded=false;showHistory=false;render()});b.setAttribute("aria-pressed",String(filter===key));filters.append(b)}
+ for(const [key,label,n] of [["focus","A fazer",overview.focus.length],["waiting","Follow-up",overview.waiting.length],["ongoing","On going",overview.ongoing.length],["planned","Planeado",overview.planned.length],["all","Tudo",overview.all.filter(x=>x.bucket!=="done").length]]){const b=button(label+" · "+n,()=>{filter=key;expanded=false;showHistory=false;render()});b.setAttribute("aria-pressed",String(filter===key));filters.append(b)}
  const projectSelect=mk("select");projectSelect.setAttribute("aria-label","Filtrar por artista");
  for(const [key,label] of [["all","Todos os projetos"],["wildchains","WILDCHAINS"],["devil of a woman","Devil of a Woman"],["agency","Agência"],["other","Outros"]]){const opt=mk("option",label);opt.value=key;projectSelect.append(opt)}projectSelect.value=artistFilter;projectSelect.onchange=()=>{artistFilter=projectSelect.value;expanded=false;render()};
  filters.append(projectSelect);
  const search=mk("input");search.type="search";search.placeholder="Pesquisar assunto…";search.setAttribute("aria-label","Pesquisar assunto");search.value=query;
  search.onchange=()=>{query=search.value;expanded=false;render()};
  filters.append(search);list.append(filters);
- const raw=filter==="waiting"?overview.waiting:filter==="planned"?overview.planned:filter==="all"?(showHistory?overview.all:overview.all.filter(x=>x.bucket!=="done")):overview.focus;
+ const raw=filter==="waiting"?overview.waiting:filter==="ongoing"?overview.ongoing:filter==="planned"?overview.planned:filter==="all"?(showHistory?overview.all:overview.all.filter(x=>x.bucket!=="done")):overview.focus;
  const q=query.trim().toLocaleLowerCase("pt-PT");
  const selected=raw.filter(r=>matchesArtist(r)&&(!q||[r.title,r.artist,r.next_step].some(v=>String(v||"").toLocaleLowerCase("pt-PT").includes(q))));
  const rows=expanded?selected:selected.slice(0,6);
@@ -136,6 +140,7 @@ function render(){
   const article=mk("article",undefined,"cc-work-row");article.dataset.state=r.overdue?"overdue":r.bucket;
   const top=mk("div",undefined,"cc-work-row-main");top.append(mk("small",(labels[r.kind]||"Tarefa")+(r.artist?" · "+r.artist:""),"cc-overview-meta"),mk("strong",r.title));
  if(r.kind==="booking"&&r.record)top.append(proposalList(r));
+ if(r.bucket==="ongoing")top.append(mk("small","Acompanhamento operacional","cc-ongoing-label"));
  const context=r.members?.length>1?"":r.notes||r.record?.notes||r.record?.conditions||"";
  if(context)top.append(mk("p",context.length>230?context.slice(0,227)+"…":context,"cc-task-context"));
  top.append(mk("p","Próximo passo: "+r.next_step,"cc-task-next"));
@@ -185,7 +190,7 @@ async function load(force=false){
 }
 function edit(r,intent=""){
  if(!window.CaravelaControlSession?.authenticated||editorBusy)return;
- modal.replaceChildren();const form=mk("form",undefined,"cc-work-form");form.append(mk("h2",intent==="done"?"Concluir ação":intent==="waiting"?"Passar para follow-up":intent==="cancelled"?"Cancelar ação":r.title?"Próximo passo":"Registo rápido"));
+ modal.replaceChildren();const form=mk("form",undefined,"cc-work-form");form.append(mk("h2",intent==="done"?"Concluir ação":intent==="waiting"?"Passar para follow-up":intent==="ongoing"?"Acompanhamento on going":intent==="cancelled"?"Cancelar ação":r.title?"Próximo passo":"Registo rápido"));
  const field=(label,key,value,options=null,area=false)=>{
   const lab=mk("label",label),el=mk(options?"select":area?"textarea":"input");
   if(options){for(const [v,t] of options){const o=mk("option",t);o.value=v;el.append(o)}
@@ -197,17 +202,18 @@ function edit(r,intent=""){
  const artist=field("Artista / âmbito","artist",r.artist||"Caravela Amarela",[["Caravela Amarela","Agência"],["WILDCHAINS","WILDCHAINS"],["Devil of a Woman","Devil of a Woman"],["Ambos","Ambos"],["Ana Beatriz","Ana Beatriz"]]);
  const step=field("Próximo passo","next_step",r.next_step,null,true);step.required=true;
   const due=field("Rever em","due_date",intent==="waiting"&&(!r.due_date||r.due_date<=today())?model.plusDays(today(),7):r.due_date);
- const status=field("Estado","status",intent||r.status||"action",Object.entries({action:"A fazer",waiting:"Follow-up",decision:"A decidir",done:"Concluído",cancelled:"Cancelado"}));
+ const status=field("Estado","status",intent||r.status||"action",Object.entries({action:"A fazer",waiting:"Follow-up",ongoing:"On going",decision:"A decidir",done:"Concluído",cancelled:"Cancelado"}));
  const options=mk("details",undefined,"cc-work-optional");options.append(mk("summary","Detalhes opcionais"));
  const priority=field("Prioridade","priority",r.priority||"medium",[["high","Alta"],["medium","Normal"],["low","Baixa"]]);options.append(priority.closest("label"));
  const channel=field("Canal","channel",r.channel||"other",[["other","Outro"],["email","Email"],["phone","Telefone"],["whatsapp","WhatsApp"],["meeting","Reunião"]]);options.append(channel.closest("label"));form.append(options);
  const notes=field(intent==="cancelled"?"Motivo do cancelamento":"Resultado / notas","notes",r.notes,null,true);
  if(intent){
   name.closest("label").hidden=true;artist.closest("label").hidden=true;status.closest("label").hidden=true;options.hidden=true;
-  if(intent!=="waiting"){due.value="";due.closest("label").hidden=true;step.closest("label").hidden=true;notes.required=true}
-  else {due.required=true;notes.closest("label").hidden=true;}
+  if(["done","cancelled"].includes(intent)){due.value="";due.closest("label").hidden=true;step.closest("label").hidden=true;notes.required=true}
+  else if(intent==="waiting"){due.required=true;notes.closest("label").hidden=true;}
+  else if(intent==="ongoing"){notes.closest("label").hidden=true;}
  }
- form.append(mk("small",intent==="cancelled"?"Cancela apenas esta ação. Não cancela concertos, propostas nem pagamentos. Se a ficha original mudar, a ação pode voltar a aparecer.":intent==="done"?"Conclui apenas esta ação; o estado do concerto ou da negociação não muda.": "O follow-up exige uma data de revisão. A ficha comercial permanece inalterada."));
+ form.append(mk("small",intent==="cancelled"?"Cancela apenas esta ação. Não cancela concertos, propostas nem pagamentos. Se a ficha original mudar, a ação pode voltar a aparecer.":intent==="done"?"Conclui apenas esta ação; o estado do concerto ou da negociação não muda.":intent==="ongoing"?"Acompanhamento de detalhes / logística. A data de revisão é opcional; não altera a confirmação comercial.":"O follow-up exige uma data de revisão. A ficha comercial permanece inalterada."));
  const error=mk("p","","status");error.setAttribute("role","status");
  const actions=mk("div",undefined,"cc-work-row-actions"),save=mk("button","Guardar","cc-primary");save.type="submit";actions.append(save,button("Cancelar",()=>{if(!editorBusy)modal.close()}));form.append(error,actions);
  const newId=crypto.randomUUID();
@@ -216,17 +222,17 @@ function edit(r,intent=""){
   try{
    if(status.value==="waiting"&&!due.value)throw Error("Define quando voltar a acompanhar.");
    if(["done","cancelled"].includes(status.value)&&!notes.value.trim())throw Error("Regista o resultado antes de concluir.");
-   const targets=intent==="waiting"&&r.members?.length>1?r.members.filter(x=>x.bucket!=="done"):[r];
+   const targets=["waiting","ongoing","done"].includes(intent)&&r.members?.length>1?r.members.filter(x=>x.bucket!=="done"):[r];
    let saved=0;
    for(const target of targets){
     const existing=target.overlay||(target.kind==="work_items"&&target.revision?target:null);
     const grouped=targets.length>1;
-    const payload={id:existing?.id||(grouped?crypto.randomUUID():newId),...(existing?{revision:existing.revision}:{}),title:grouped?target.title:name.value,artist:grouped?target.artist:artist.value,owner:target.owner||"",next_step:grouped&&step.value===r.next_step?target.next_step:step.value,due_date:due.value,status:status.value,resolution:["done","cancelled"].includes(status.value)?"action_only":"",priority:grouped?target.priority:priority.value,channel:grouped?target.channel||"other":channel.value,notes:grouped?target.notes||"":notes.value,source_ref:target.source_ref||"",source_version:target.source_version||"",evidence_reference:target.evidence_reference||""};
+    const payload={id:existing?.id||(grouped?crypto.randomUUID():newId),...(existing?{revision:existing.revision}:{}),title:grouped?target.title:name.value,artist:grouped?target.artist:artist.value,owner:target.owner||"",next_step:grouped&&intent!=="ongoing"&&step.value===r.next_step?target.next_step:step.value,due_date:due.value,status:status.value,resolution:["done","cancelled"].includes(status.value)?"action_only":"",priority:grouped?target.priority:priority.value,channel:grouped?target.channel||"other":channel.value,notes:grouped&&intent!=="done"?target.notes||"":notes.value,source_ref:target.source_ref||"",source_version:target.source_version||"",evidence_reference:target.evidence_reference||""};
     const res=await window.CaravelaNativeTransport.request("work_items",existing?"PATCH":"POST",payload);
     const out=await res.json();if(!res.ok||!out.ok){if(saved){window.dispatchEvent(new Event("caravela-control-work-updated"));void load(true)}throw Error((saved?saved+" ações guardadas. ":"")+(["revision_conflict","work_source_changed","record_exists"].includes(out.error)?"O registo mudou. Fecha e reabre para não substituir alterações da equipa.":out.error||"Não foi possível guardar."))}
     saved++;
    }
-   if(status.value==="waiting"){filter="waiting";expanded=true;showHistory=false;}
+   if(status.value==="waiting"||status.value==="ongoing"){filter=status.value;expanded=true;showHistory=false;}
    modal.close();window.CaravelaControlApp?.openView("dashboard");window.dispatchEvent(new Event("caravela-control-work-updated"));void load(true);
   }catch(e){error.textContent=e.message}finally{editorBusy=false;save.disabled=false}
  };

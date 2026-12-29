@@ -61,17 +61,26 @@
   for(const row of rows){const r=recordOf(row);const key=bookingEventKey(r);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(row)}
   return [...groups.values()];
  }
+ function bookingOperational(r,today){
+  if(["declined","closed","paused"].includes(r.stage)||(r.event_end_date||r.event_date||"9999")<today||!String(r.next_step||"").trim())return false;
+  if(r.stage==="confirmed")return true;
+  const reported=r.stage==="reply_reported"&&String(r.notes||"").startsWith("Estado indicado pela fonte: confirmed.");
+  const joint=/\bacordo conjunt[oa] confirmad|\b(acordo|contratação) confirmad[oa]/i.test(String(r.next_step||""));
+  // A reported agreement is only operational when a concrete production task is recorded.
+  // Commercial verification and proposal-specific evidence remain unchanged.
+  return (reported||joint&&["contact_reported","sent_verified","reply_reported","negotiating"].includes(r.stage)&&!!r.evidence_reference)&&/(log[ií]stic|hor[aá]rio|rider|detalhes t[eé]cnic|produ[cç][aã]o|contrato|fatura|pagamento|alojamento)/i.test(String(r.next_step||""));
+ }
  function groupWork(rows,data){
   const bookingRows=rows.filter(r=>r.kind==="booking"&&r.record),others=rows.filter(r=>r.kind!=="booking"||!r.record);
   const all=groupBookings(data.booking||[]);
   const byKey=new Map(all.map(rs=>[bookingEventKey(rs[0]),rs]));
   for(const members of groupBookings(bookingRows)){
    const records=byKey.get(bookingEventKey(members[0].record))||members.map(x=>x.record);
-   const rank={decision:0,action:1,waiting:2,upcoming:3,done:4};
+   const rank={ongoing:0,decision:1,action:2,waiting:3,upcoming:4,done:5};
    const active=members.filter(r=>r.bucket!=="done");
    const sorted=[...(active.length?active:members)].sort((a,b)=>rank[a.bucket]-rank[b.bucket]||(a.due_date||"9999").localeCompare(b.due_date||"9999"));
-   const first=sorted[0],artist=records.some(r=>proposalKind(r)==="double")||records.some(r=>proposalKind(r)==="wildchains")&&records.some(r=>proposalKind(r)==="devil")?"WILDCHAINS + Devil of a Woman":first.artist;
-   others.push({...first,title:first.record.contact_name+" · "+eventSubject(first.record),artist,members,records,overdue:sorted.some(x=>x.overdue),due_date:sorted.map(x=>x.due_date).filter(Boolean).sort()[0]||"",priority:sorted.some(x=>x.priority==="high")?"high":first.priority});
+   const first=sorted[0],relevant=first.bucket==="ongoing"?sorted.filter(x=>x.bucket==="ongoing"):sorted,artist=records.some(r=>proposalKind(r)==="double")||records.some(r=>proposalKind(r)==="wildchains")&&records.some(r=>proposalKind(r)==="devil")?"WILDCHAINS + Devil of a Woman":first.artist;
+   others.push({...first,title:first.record.contact_name+" · "+eventSubject(first.record),artist,members,records,overdue:relevant.some(x=>x.overdue),due_date:relevant.map(x=>x.due_date).filter(Boolean).sort()[0]||"",priority:relevant.some(x=>x.priority==="high")?"high":first.priority});
   }
   return others;
  }
@@ -89,9 +98,10 @@
   };
   for(const r of data.booking||[]){
    if(["declined","closed","paused"].includes(r.stage))continue;
-   if(r.stage==="confirmed"&&((r.event_date&&r.event_date<today)||!r.due_date||!r.next_step))continue;
+   if(r.stage==="confirmed"&&!bookingOperational(r,today)&&!overlays.has("booking:"+r.id))continue;
+   const operational=bookingOperational(r,today);
    const sent=["sent_verified","contact_reported"].includes(r.stage);
-   add("booking",r,{title:r.contact_name+" · "+r.subject,status:sent?"waiting":r.stage==="reply_reported"&&!(r.due_date>today)?"decision":(r.stage==="negotiating"||r.stage==="reply_reported")&&r.due_date>today?"waiting":"action",due_date:sent?suggestFollowup(r,today):r.due_date,next_step:sent?"Acompanhar se não houver resposta":"Rever proposta"});
+   add("booking",r,{title:r.contact_name+" · "+r.subject,status:operational?"ongoing":sent?"waiting":r.stage==="reply_reported"&&!(r.due_date>today)?"decision":(r.stage==="negotiating"||r.stage==="reply_reported")&&r.due_date>today?"waiting":"action",due_date:operational?r.due_date||"":sent?suggestFollowup(r,today):r.due_date,next_step:sent?"Acompanhar se não houver resposta":"Rever proposta"});
   }
   for(const r of data.agenda||[])if(r.status==="planned"&&r.kind!=="unavailable"&&(r.end_date>=today||r.kind==="deadline"))add("agenda",r,{due_date:r.start_date,next_step:r.kind==="deadline"?"Cumprir ou rever prazo":"Preparar compromisso",status:r.kind==="deadline"?"action":"waiting"});
   for(const r of data.finance||[])if(r.status==="due")add("finance",r,{next_step:r.type==="income"?"Confirmar recebimento":"Verificar pagamento",status:"action"});
@@ -114,7 +124,7 @@
   }
   return rows.map(r=>{
    const finished=["done","cancelled"].includes(r.status),overdue=!!r.due_date&&r.due_date<today&&!finished,due=!!r.due_date&&r.due_date<=today;
-   let bucket=finished?"done":r.status==="waiting"?"waiting":r.status==="decision"?"decision":r.due_date>today?"upcoming":"action";
+   let bucket=finished?"done":r.status==="ongoing"?"ongoing":r.status==="waiting"?"waiting":r.status==="decision"?"decision":r.due_date>today?"upcoming":"action";
    if(r.status==="waiting"&&!r.due_date||r.stale)bucket="decision";
    return {...r,bucket,overdue,owner_label:ownerKey(r.owner)};
   }).sort((a,b)=>Number(b.overdue)-Number(a.overdue)||Number(b.priority==="high")-Number(a.priority==="high")||(a.due_date||"9999").localeCompare(b.due_date||"9999")||String(a.title).localeCompare(String(b.title),"pt-PT"));
@@ -165,7 +175,7 @@
   const focus=relevant.filter(x=>x.bucket==="action"||x.bucket==="decision").sort((a,b)=>Number(b.overdue)-Number(a.overdue)||Number(b.priority==="high")-Number(a.priority==="high")||(a.due_date||"9999").localeCompare(b.due_date||"9999")||String(a.title).localeCompare(String(b.title),"pt-PT"));
   const groupedUpcoming=groupBookings(upcoming.filter(x=>x.kind==="booking"),x=>x.record).map(g=>({...g[0],artist:g.some(x=>proposalKind(x.record)==="double")||g.some(x=>proposalKind(x.record)==="wildchains")&&g.some(x=>proposalKind(x.record)==="devil")?"WILDCHAINS + Devil of a Woman":g[0].artist,records:g.map(x=>x.record),label:g.some(x=>x.record.stage==="confirmed")?"Confirmado":g[0].label}));
   const order=(a,b)=>Number(b.overdue)-Number(a.overdue)||(a.due_date||"9999").localeCompare(b.due_date||"9999")||String(a.title).localeCompare(String(b.title),"pt-PT");
-  return {areas,focus,waiting:relevant.filter(x=>x.bucket==="waiting").sort(order),planned:relevant.filter(x=>x.bucket==="upcoming"),upcoming:[...groupedUpcoming,...upcoming.filter(x=>x.kind!=="booking")].sort((a,b)=>a.date.localeCompare(b.date)),all:items.sort(order)};
+  return {areas,focus,ongoing:relevant.filter(x=>x.bucket==="ongoing").sort(order),waiting:relevant.filter(x=>x.bucket==="waiting").sort(order),planned:relevant.filter(x=>x.bucket==="upcoming"),upcoming:[...groupedUpcoming,...upcoming.filter(x=>x.kind!=="booking")].sort((a,b)=>a.date.localeCompare(b.date)),all:items.sort(order)};
  }
  // Compare versions, not last-seen timestamps. No persistent browser storage.
  function changes(previous,next,now=Date.now(),missing=[]){
@@ -182,6 +192,6 @@
   }
   return rows.sort((a,b)=>b.updated_ms-a.updated_ms);
  }
- const api={project,ownerKey,overview,activeOpportunity,opportunityBucket,compareOpportunityDeadlines,agendaMatchesKind,agendaUpcoming,changes,bookingEventKey,eventSubject,proposalKind,proposalChecks,groupBookings,suggestFollowup,plusDays};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.CaravelaWorkModel=api;
+ const api={project,ownerKey,overview,activeOpportunity,opportunityBucket,compareOpportunityDeadlines,agendaMatchesKind,agendaUpcoming,changes,bookingEventKey,eventSubject,proposalKind,proposalChecks,groupBookings,bookingOperational,suggestFollowup,plusDays};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.CaravelaWorkModel=api;
 })(typeof globalThis!=="undefined"?globalThis:this);
 

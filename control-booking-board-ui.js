@@ -20,8 +20,8 @@
  const refresh=el("button","Recarregar dados","cc-neutral");refresh.type="button";
  refresh.hidden=true;
  const modeBar=el("div",undefined,"cc-phase-tabs");modeBar.setAttribute("role","group");modeBar.setAttribute("aria-label","Fase do booking");
- const modes=[["contact","Por contactar"],["followup","Follow-up"],["waiting","A aguardar resposta"],["ongoing","Em negociação"],["confirmed","Confirmados"],["campaigns","Campanhas"],["planning","Histórico"],["search","Pesquisar festivais"]];
- let mode="ongoing";
+ const modes=[["contact","Por contactar"],["followup","Follow-up"],["waiting","A aguardar resposta"],["ongoing","On going"],["confirmed","Confirmados"],["campaigns","Campanhas"],["planning","Histórico"],["search","Pesquisar festivais"]];
+ let mode="ongoing",operationalByKey=new Map();
  const modeButtons=new Map();
  for(const [key,label] of modes){const button=el("button",label,"cc-neutral");button.type="button";
   button.onclick=()=>{mode=key;render()};modeButtons.set(key,button);modeBar.append(button)}
@@ -55,10 +55,10 @@
   if(!item.artists?.length)return "Projeto por definir";
   return item.artists.length===2?"Ambas as bandas":item.artists[0]==="WILDCHAINS"?"WILDCHAINS":"Devil of a Woman";
  }
- function visible(item){
+ function visible(item,ignoreArtist=false){
   const q=query.value.trim().toLocaleLowerCase("pt-PT");
   if(q&&![item.record?.contact_name,item.record?.subject,item.record?.artist,item.record?.next_step,item.contact?.name,item.contact?.city,item.announcement?.title,item.locality].filter(Boolean).join(" ").toLocaleLowerCase("pt-PT").includes(q))return false;
-  if(artist.value==="all")return true;
+  if(ignoreArtist||artist.value==="all")return true;
   const n=item.artists||[];
   if(artist.value==="both")return n.length===2;
   if(!n.length)return false;
@@ -75,8 +75,14 @@
   card.append(el("strong",records[0].contact_name,"cc-board-item-title"),el("small",model.eventSubject(records[0])));
   for(const p of model.proposalChecks(records))card.append(el("small",(p.sent?"✓ ":"○ ")+p.label+" · "+p.summary));
   const date=records[0].event_date;if(date)card.append(el("small","Evento: "+date));
-  const dates=records.map(r=>effective(r)).filter(a=>!a.finished&&a.due).map(a=>a.due).sort();
-  if(dates.length)card.append(el("small","Follow-up: "+dates[0]+(dates[0]<today()?" · em atraso":"")));
+  const operational=first.key==="logistics"&&operationalByKey.get(model.bookingEventKey(records[0]));
+  if(operational){
+   card.append(el("span","Acompanhamento operacional","cc-ongoing-label"),el("p","Próximo passo: "+operational.next_step,"cc-board-action-label"));
+   if(operational.due_date)card.append(el("small","Rever em: "+operational.due_date+(operational.overdue?" · em atraso":"")));
+  }else{
+   const dates=records.map(r=>effective(r)).filter(a=>!a.finished&&a.due).map(a=>a.due).sort();
+   if(dates.length)card.append(el("small","Follow-up: "+dates[0]+(dates[0]<today()?" · em atraso":"")));
+  }
   const details=el("details",undefined,"cc-board-card-meta");details.append(el("summary","Ver propostas e condições"));
   for(const entry of entries)details.append(rowCard(entry.item,entry.key));
   card.append(details);return card;
@@ -108,11 +114,13 @@
   if(r){
    const date=r.event_date||"";
    if(date)card.append(el("small",(item.past&&key==="confirmed"?"Já realizado: ":"Concerto: ")+date+(r.event_end_date&&r.event_end_date!==date?" a "+r.event_end_date:"")));
-   const action=effective(r);
-   if(["ongoing","planning","suggestions"].includes(key)&&action.step&&!action.finished)
+   const operational=key==="logistics"&&operationalByKey.get(window.CaravelaWorkModel?.bookingEventKey(r));
+   const action=operational?{step:operational.next_step,due:operational.due_date,finished:false}:effective(r);
+   if(operational)card.append(el("span","Acompanhamento operacional","cc-ongoing-label"));
+   if(["ongoing","logistics","planning","suggestions"].includes(key)&&action.step&&!action.finished)
     card.append(el("p","Próximo passo: "+action.step,"cc-board-action-label"));
    if(action.finished)card.append(el("small","Última ação tratada · negociação mantém o seu estado."));
-   else if(action.due&&["ongoing","planning","suggestions"].includes(key))
+   else if(action.due&&["ongoing","logistics","planning","suggestions"].includes(key))
     card.append(el("small","Acompanhar em: "+action.due));
    const b=el("button","Info","cc-neutral");b.type="button";
    b.onclick=()=>window.CaravelaFriendly?window.CaravelaFriendly.open("booking",r,{edit:()=>emit("caravela-board-open-booking",{record:r})}):emit("caravela-board-open-booking",{record:r});card.append(b);
@@ -259,7 +267,7 @@
     const model=window.CaravelaWorkModel;
     const native=entries.filter(x=>x.item.record),others=entries.filter(x=>!x.item.record).map(x=>[x]);
     const grouped=model?model.groupBookings(native,x=>x.item.record):native.map(x=>[x]);
-    const items=[...grouped,...others].filter(g=>g.some(x=>eligible(x.item)));
+    const items=[...grouped,...others].filter(g=>artist.value==="both"&&g.length>1?g.some(x=>visible(x.item,true))&&new Set(g.flatMap(x=>x.item.artists||[])).size===2:g.some(x=>eligible(x.item)));
     visibleTotal+=items.length;
     if(!items.length)return;
     const section=el(fold?"details":"section",undefined,fold?"cc-board-secondary cc-phase-section":"cc-phase-section");
@@ -290,16 +298,30 @@
   if(["ongoing","waiting","followup"].includes(mode)){
     // Native records are genuine work, including motoclubes and uncategorized
     // events. Historical leads remain separately available for verification.
+    const model=window.CaravelaWorkModel,stamp=today();
+    operationalByKey=new Map((model?.overview({booking:allBookings,work_items:allWorkItems},stamp).ongoing||[])
+      .filter(x=>x.kind==="booking"&&x.record).map(x=>[model.bookingEventKey(x.record),x]));
+    const allNative=[...allGroups.flatMap(([, ,g])=>itemsIn(g,Object.keys(g))),...other.map(item=>({item,key:"ongoing"}))];
+    const byId=new Map(allNative.filter(x=>x.item.record).map(x=>[x.item.record.id,x.item]));
+    const logistical=[];
+    for(const [key,work] of operationalByKey){
+      if((work.record.booking_year||work.record.event_date?.slice(0,4))!==String(year))continue;
+      const records=work.records||[work.record];
+      for(const r of records){
+       if(["declined","closed","paused"].includes(r.stage)||!matchesType(["festival","venue"].includes(r.booking_category)?r.booking_category:"other"))continue;
+       const item=byId.get(r.id)||{record:r,artists:api.artists(r.artist),type:r.booking_category,locality:"",past:false};
+       logistical.push({item,key:"logistics"});
+      }
+    }
     const real=[];
     for(const [kind,label,group] of allGroups)if(matchesType(kind)){
       real.push(...itemsIn(group,Object.keys(group)).filter(nativeActive));
     }
     if(matchesType("other"))real.push(...other.filter(item=>item.record&&realStages.has(item.record.stage)).map(item=>({item,key:"ongoing"})));
-    const distinct=[...new Map(real.map(x=>[x.item.record.id,x])).values()].sort(nativeOrder).map(x=>({...x,key:"ongoing"}));
-    const stamp=today(),due=x=>{const a=effective(x.item.record);return !a.finished&&!!a.due&&a.due<=stamp};
+    const distinct=[...new Map(real.map(x=>[x.item.record.id,x])).values()].filter(x=>!operationalByKey.has(model?.bookingEventKey(x.item.record))).sort(nativeOrder).map(x=>({...x,key:"ongoing"}));
+    const due=x=>{const a=effective(x.item.record);return !a.finished&&!!a.due&&a.due<=stamp};
     const sent=x=>["contact_reported","sent_verified"].includes(x.item.record.stage);
     const negotiation=x=>["reply_reported","negotiating"].includes(x.item.record.stage);
-    const model=window.CaravelaWorkModel;
     const groups=model?model.groupBookings(distinct,x=>x.item.record):distinct.map(x=>[x]);
     const follow=g=>g.some(x=>!effective(x.item.record).finished&&(sent(x)||effective(x.item.record).waiting||negotiation(x)&&due(x)));
     const urgent=g=>g.some(due);
@@ -307,7 +329,7 @@
     const negotiating=g=>g.some(x=>negotiation(x)&&!effective(x.item.record).finished&&!effective(x.item.record).waiting);
     const negotiations=groups.filter(g=>negotiating(g)&&!follow(g));
     const followups=groups.filter(follow);
-    if(mode==="ongoing")showRows(body,"Negociações em curso",negotiations.flat());
+    if(mode==="ongoing"){showRows(body,"Logística e detalhes pendentes",logistical);showRows(body,"Negociações em curso",negotiations.flat());}
     if(mode==="waiting")showRows(body,"A aguardar resposta sem data",followups.filter(g=>!scheduled(g)).flat());
     if(mode==="followup"){
       showRows(body,"Contactos a acompanhar agora",followups.filter(urgent).flat());

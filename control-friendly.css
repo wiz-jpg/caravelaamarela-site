@@ -632,3 +632,5 @@ body{background:var(--cc-bg);color:var(--cc-text)}
 
 #control-app .cc-work-row[data-state=ongoing]{border-left-color:#4f9670}
 #control-app .cc-ongoing-label{color:#276749;font-weight:650}
+
+#control-app .cc-work-row-main .cc-call-home-status{font-size:13px;font-weight:650;color:#785d08}

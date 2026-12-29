@@ -43,3 +43,41 @@ test("Home has no upcoming/change sidebar; Agenda has standalone top list; open 
  assert.match(read("control-opportunities-ui.js"),/searchOpenCalls/);
  assert.match(read("control-opportunities-ui.js"),/Expirados/);
 });
+test("expired calls and their linked work never re-enter Home through orphaned overlays",()=>{
+ const record={id:"expired",revision:"r1",title:"Athens Music Week",deadline:"2026-12-20",review_date:"2026-12-14",status:"interesting",next_step:"Preparar candidatura"};
+ const linked={id:"task",source_ref:"opportunities:expired",source_version:"r1",title:record.title,status:"action",due_date:"2026-12-14",next_step:"Rever"};
+ for(const status of ["action","waiting","ongoing","done","cancelled"]){
+  const view=model.overview({opportunities:[record],work_items:[{...linked,status}]},day);
+  for(const key of ["focus","waiting","ongoing","planned","all"])assert.equal(view[key].length,0,key+" · "+status);
+ }
+ const onDeadline=model.overview({opportunities:[record],work_items:[linked]},"2026-12-20");
+ assert.equal(onDeadline.all.length,1,"Keep the call on its closing date");
+ const sourceClosed={...record,deadline:"2027-01-20",availability:"closed_verified"};
+ assert.equal(model.overview({opportunities:[sourceClosed],work_items:[linked]},day).all.length,0);
+ const terminal={...record,status:"closed",deadline:"2027-01-20"};
+ assert.equal(model.overview({opportunities:[terminal],work_items:[linked]},day).all.length,0);
+ const missing=model.overview({work_items:[linked]},day);
+ assert.equal(missing.focus.length,1,"Missing source is not proof of expiry");
+});
+test("an overdue internal review is not an expired call; submitted results survive both deadline and stale prep tasks",()=>{
+ const call={id:"future",revision:"r2",title:"SubeRock",deadline:"2027-01-31",review_date:"2026-12-18",status:"interesting",next_step:"Preparar candidatura"};
+ const pending=model.overview({opportunities:[call]},day);
+ assert.equal(pending.focus.length,1);assert.equal(pending.focus[0].overdue,true);
+ assert.equal(model.opportunityBucket(call,day),"active");
+ const submitted={...call,status:"submitted",deadline:"2026-12-20",review_date:"",next_step:"Aguardar resultados"};
+ const old={id:"old",source_ref:"opportunities:future",source_version:"r1",title:call.title,status:"action",due_date:"2026-12-18",next_step:"Preparar"};
+ const view=model.overview({opportunities:[submitted],work_items:[old]},day);
+ assert.equal(view.focus.length,0);assert.equal(view.waiting.length,1);assert.equal(view.waiting[0].next_step,"Aguardar resultados");assert.equal(view.waiting[0].due_date,"");assert.equal(view.waiting[0].overdue,false);
+});
+test("Home distinguishes application deadlines from internal reviews, reclassifies locally, and has one follow-up list",()=>{
+ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+ const home=read("control-workspace-ui.js"),radar=read("control-opportunities-ui.js"),booking=read("control-booking-board-ui.js");
+ assert.match(home,/Prazo de candidatura/);assert.match(home,/Revisão interna pendente/);
+ assert.doesNotMatch(home,/waitingPanel|mk\("h3","A aguardar"\)/);
+ assert.doesNotMatch(booking,/\["waiting","A aguardar resposta"\]/);
+ assert.match(booking,/phase==="waiting"\?"followup"/);
+ assert.match(home,/caravela-control-opportunities-updated/);
+ assert.match(radar,/dispatchEvent\(new Event\("caravela-control-opportunities-updated"\)\)/);
+ assert.match(home,/setInterval\(reclassifyDate,60000\)/);
+ assert.match(radar,/setInterval\(reclassifyDate,60000\)/);
+});

@@ -85,8 +85,8 @@ test("one-window Zoho workflow uses a single human-approved operation",()=>{
 test("year-based booking and opportunities dashboard assets are loaded",()=>{
  const html=get("crm-control.html"),app=get("control-app.js");
  assert.match(html,/control-booking-board\.js\?v=20261017closed3/);
- assert.match(html,/control-booking-board-ui\.js\?v=20261229ongoing1/);
- assert.match(html,/control-opportunities-ui\.js\?v=20261229agenda2/);
+ assert.match(html,/control-booking-board-ui\.js\?v=20261229expiry1/);
+ assert.match(html,/control-opportunities-ui\.js\?v=20261229expiry1/);
  assert.match(app,/data-view="opportunities"/);
  assert.match(app,/\["opportunities", "Open calls"/);
  assert.match(get("control-native-ui.js"),/cc-booking-advanced/);
@@ -160,7 +160,7 @@ test("Booking reports the public agenda years and one-click access to actual Fec
  assert.match(ui,/Concertos já realizados/);
  assert.match(ui,/Não foi possível ler a agenda pública/);
  assert.match(ui,/Outros registos/);
- assert.match(html,/control-booking-board-ui\.js\?v=20261229ongoing1/);
+ assert.match(html,/control-booking-board-ui\.js\?v=20261229expiry1/);
 });
 
 
@@ -303,7 +303,7 @@ test("empty drafts and static opportunity source catalogs are collapsed by defau
   "control-booking-board-ui.js","control-home-focus-ui.js",
   "control-auto-review-ui.js",
   "control-opportunities-ui.js","control-vault-ui.js"
- ])assert.match(html,new RegExp(asset.replaceAll(".","\\.")+"\\?v="+(asset==="control-home-focus-ui.js"?"20261211work2":asset==="control-booking-board-ui.js"?"20261229ongoing1":asset==="control-opportunities-ui.js"?"20261229agenda2":asset==="control-vault-ui.js"?"20261229agenda2":asset==="control-auto-review-ui.js"?"20261216agency2":"20261017workflow3")));
+ ])assert.match(html,new RegExp(asset.replaceAll(".","\\.")+"\\?v="+(asset==="control-home-focus-ui.js"?"20261211work2":asset==="control-booking-board-ui.js"?"20261229expiry1":asset==="control-opportunities-ui.js"?"20261229expiry1":asset==="control-vault-ui.js"?"20261229agenda2":asset==="control-auto-review-ui.js"?"20261216agency2":"20261017workflow3")));
 });
 test("live festival radar displays provider readiness and supports PT, ES, FR",()=>{
  const ui=get("control-booking-board-ui.js"),transport=get("control-vault-ui.js"),
@@ -384,7 +384,7 @@ test("agenda defaults to upcoming commitments across the year boundary and booki
  assert.match(agenda,/\["upcoming","Próximos compromissos"\]/);
  assert.match(agenda,/x.end>=stamp/);
  assert.match(home,/caravela-booking-phase/);
- assert.match(board,/mode=e.detail.phase/);
+ assert.match(board,/mode=phase/);
  assert.doesNotThrow(()=>new Function(agenda));
 });
 

@@ -70,6 +70,7 @@
       ...options,cache:"no-store",credentials:"same-origin",redirect:"error",headers
     });
     if(response.status===401){clearReadCache();transientToken="";throw Error("Token administrativo inválido. Introduz novamente.");}
+    if(path.startsWith("radar/festivals?")&&new URLSearchParams(path.split("?")[1]).get("mode")==="open_calls")return response;
     if(response.status===503)throw Error("A migração do cofre ainda não foi aplicada ao D1 Preview.");
     if(!response.ok){
       const detail=await response.json().catch(()=>({}));
@@ -136,6 +137,11 @@
   // Search external festival pages only on explicit operator action.
   // Credentials remain exclusively in the server's environment.
   window.CaravelaFestivalSearch={
+    searchOpenCalls(year,territory="EU"){
+      if(!Number.isInteger(year)||year<2026||year>2031||!["EU","PT","ES","FR"].includes(territory))
+       throw Error("Parâmetros de pesquisa inválidos.");
+      return api("radar/festivals?"+new URLSearchParams({mode:"open_calls",year:String(year),artist:"Ambos",territory}).toString());
+    },
     status(){return api("radar/festivals?status=1")},
     search(year,artist,territory="PT"){
       if(!Number.isInteger(year)||year<2026||year>2031||
@@ -148,6 +154,7 @@
     }
   };
   window.CaravelaNativeTransport={
+    refreshOpportunities(){readCache.delete("native/opportunities");return api("native/opportunities",{method:"GET"})},
     history(kind,id,note=null){
       if(!["booking","contacts","agenda","opportunities","press_plans","work_items","campaigns","finance"].includes(kind)||typeof id!=="string"||id.length>80)throw Error("Ficha inválida.");
       return api("native/history?"+new URLSearchParams({kind,id}),note?{method:"POST",headers:{"Content-Type":"application/json","X-Caravela-Request":"1"},body:JSON.stringify(note)}:{method:"GET"});
@@ -340,3 +347,4 @@
     $("control-live-sheets")?.scrollIntoView({behavior:"smooth",block:"start"});
   }));
 })();
+

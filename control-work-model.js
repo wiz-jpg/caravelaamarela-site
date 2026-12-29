@@ -2,9 +2,28 @@
 (function(root){"use strict";
  const ownerKey=x=>{const s=String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();return /\bana\b/.test(s)?"Ana":/\bsergio\b|\bwiz(?:ro)?\b/.test(s)?"Sérgio":s?"Outro":"Sem responsável"};
  // Deadline expiry hides only unsubmitted calls; submitted decisions still need tracking.
- function activeOpportunity(r,today){
-  return !["awarded","declined","closed"].includes(r.status)&&
-   (r.status==="submitted"||r.availability!=="closed_verified"&&(!r.deadline||r.deadline>=today));
+ function opportunityBucket(r,today){
+  if(["awarded","declined","closed"].includes(r.status))return "history";
+  if(r.status==="submitted")return "submitted";
+  if(r.availability==="closed_verified"||(r.deadline&&r.deadline<today))return "expired";
+  return "active";
+ }
+ function activeOpportunity(r,today){return ["active","submitted"].includes(opportunityBucket(r,today))}
+ function compareOpportunityDeadlines(a,b){
+  return (a.deadline||"9999").localeCompare(b.deadline||"9999")||String(a.title||"").localeCompare(String(b.title||""),"pt-PT");
+ }
+ function agendaReserved(x){return x.kind==="unavailable"&&/reservad|provisóri/i.test(x.r.title)}
+ function agendaProfessional(x){return x.kind==="manual"&&x.r.kind!=="deadline"}
+ function agendaCommitment(x){return x.kind==="event"||agendaReserved(x)||agendaProfessional(x)}
+ function agendaMatchesKind(x,kind){
+  return kind==="all"||kind==="commitments"&&agendaCommitment(x)||
+   kind==="event"&&(x.kind==="event"||agendaReserved(x))||
+   kind==="confirmed"&&(x.kind==="event"&&x.r.stage==="confirmed"||agendaProfessional(x)&&x.r.status==="planned")||
+   kind==="provisional"&&(agendaReserved(x)||x.kind==="event"&&x.r.stage!=="confirmed")||kind===x.kind;
+ }
+ function agendaUpcoming(items,today){
+  return items.filter(x=>x.end>=today&&x.r.status!=="completed"&&x.r.status!=="cancelled"&&agendaCommitment(x))
+   .sort((a,b)=>a.date.localeCompare(b.date)||String(a.r.title||a.r.contact_name||"").localeCompare(String(b.r.title||b.r.contact_name||""),"pt-PT"));
  }
  // Group only the same named event in the same edition and date. Keep the
  // original proposal IDs, revisions, commercial states and evidence intact.
@@ -102,7 +121,7 @@
  }
  function overview(data,today,mail={},unavailable=[]){
   const missing=new Set(unavailable),get=k=>data[k]||[];
-  const items=groupWork(project(data,today),data),open=items.filter(x=>x.bucket!=="done");
+  const items=groupWork(project(data,today),data).filter(x=>x.kind!=="agenda"||x.record?.kind==="deadline"||x.overlay),open=items.filter(x=>x.bucket!=="done");
   const bookings=get("booking"),past=x=>x.event_date&&x.event_date<today,
     active=bookings.filter(x=>["contact_reported","sent_verified","reply_reported","negotiating"].includes(x.stage)&&!past(x)),
     pastOpen=bookings.filter(x=>["research","draft","contact_reported","sent_verified","reply_reported","negotiating"].includes(x.stage)&&past(x)),
@@ -163,6 +182,6 @@
   }
   return rows.sort((a,b)=>b.updated_ms-a.updated_ms);
  }
- const api={project,ownerKey,overview,activeOpportunity,changes,bookingEventKey,eventSubject,proposalKind,proposalChecks,groupBookings,suggestFollowup,plusDays};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.CaravelaWorkModel=api;
+ const api={project,ownerKey,overview,activeOpportunity,opportunityBucket,compareOpportunityDeadlines,agendaMatchesKind,agendaUpcoming,changes,bookingEventKey,eventSubject,proposalKind,proposalChecks,groupBookings,suggestFollowup,plusDays};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.CaravelaWorkModel=api;
 })(typeof globalThis!=="undefined"?globalThis:this);
 

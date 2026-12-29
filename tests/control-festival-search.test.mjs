@@ -59,3 +59,24 @@ test("successful provider with empty festival matches returns honest empty resul
   assert.equal(n,3);
  }finally{globalThis.fetch=original}
 });
+
+test("open call discovery uses only bounded public search queries and returns unverified candidates",async()=>{
+ const url=new URL(base+"?mode=open_calls&year=2027&artist=Ambos&territory=EU");
+ const original=globalThis.fetch;let n=0;
+ globalThis.fetch=async input=>{
+  n++;const u=new URL(input);
+  assert.equal(u.searchParams.get("country"),null);
+  assert.equal(u.searchParams.get("search_lang"),"en");
+  assert.match(u.searchParams.get("q"),/2027/);
+  assert.doesNotMatch(u.searchParams.get("q"),/Caravela|WILDCHAINS|Devil of a Woman/i);
+  return Response.json({web:{results:[
+   {title:"Festival open call",description:"Apply to rock music festival",url:"https://example.org/call"},
+   {title:"Festival line-up",description:"Concert schedule",url:"https://example.org/lineup"}
+  ]}});
+ };
+ try{
+  const response=await handleFestivalSearch(new Request(url),{CONTROL_BRAVE_SEARCH_API_KEY:"test-key"},url);
+  const body=await response.json();assert.equal(response.status,200);assert.equal(n,3);assert.equal(body.items.length,1);
+  assert.equal(body.items[0].status,"lead_unverified");assert.equal(body.items[0].official,false);assert.equal(body.items[0].deadline,undefined);
+ }finally{globalThis.fetch=original}
+});

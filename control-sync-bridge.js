@@ -99,9 +99,15 @@ export function prepare(row,state){
  if(row.op==="patch"){
   if(!found)return result("review","revision_or_record_missing");
   if(r.revision&&r.revision!==found.revision)return result("review","revision_or_record_missing");
+  // Submission receipts update tracking only; never grant acceptance,
+  // financial approval, contact permissions or any commercial confirmation.
+  const receiptEvidence=/^https:\/\/mail\.google\.com\/mail\/[^\s]+#[^\s]+\/[a-f0-9]{8,40}$/i.test(row.evidence);
+  const submitted=k==="opportunities"&&r.status==="submitted"&&
+    ["research","interesting","preparing","submitted"].includes(found.status)&&receiptEvidence&&
+    isPlain(r.expected)&&Object.hasOwn(r.expected,"status");
   const permitted=k==="contacts"?["next_step","review_date","owner","network_goal","network_priority","network_role","network_beneficiary"]:
     k==="booking"?["next_step","due_date","owner"]:k==="agenda"?["owner"]:
-    k==="opportunities"||k==="press_plans"?["next_step","review_date","owner"]:[];
+    k==="opportunities"?["next_step","review_date","owner",...(submitted?["status","notes"]:[])]:k==="press_plans"?["next_step","review_date","owner"]:[];
   const keys=Object.keys(r).filter(x=>!["id","revision","expected"].includes(x));
   if(!keys.length||keys.some(x=>!permitted.includes(x)))return result("review","sensitive_change_requires_human");
   // A known previously submitted value can be used as an explicit precondition
@@ -261,3 +267,4 @@ export async function readBridge(env,token,fetcher=fetch){
  const raw=await res.text();if(raw.length>1600000)throw Error("bridge_size_limit");
  return processBridge(env,JSON.parse(raw).values);
 }
+

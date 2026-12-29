@@ -75,13 +75,27 @@ function openSource(r){
  if(kind==="campaigns")window.dispatchEvent(new CustomEvent("caravela-booking-phase",{detail:{phase:"campaigns"}}));
  if(kind==="booking"&&r.record?.id)window.dispatchEvent(new CustomEvent("caravela-board-open-booking",{detail:{record:r.record}}));
 }
+function proposalList(r){
+ const box=mk("div",undefined,"cc-proposal-list");
+ for(const p of model.proposalChecks(r.records||[r.record]))box.append(mk("p",(p.sent?"✓ ":"○ ")+p.label+" · "+p.summary));
+ return box;
+}
 function taskActions(r){
  const controls=mk("div",undefined,"cc-work-row-actions cc-task-actions");
- if(r.bucket!=="done")controls.append(button("Concluir",()=>edit(r,"done"),"cc-task-complete"),button("Passar para follow-up",()=>edit(r,"waiting")),button("Cancelar",()=>edit(r,"cancelled"),"cc-task-cancel"));
+ if(r.bucket!=="done"){
+  if(r.members?.length>1)controls.append(button(r.bucket==="waiting"?"Reagendar follow-up":"Passar para follow-up",()=>edit(r,"waiting")));
+  else {const target=r.members?.[0]||r;controls.append(button("Concluir",()=>edit(target,"done"),"cc-task-complete"),button(r.bucket==="waiting"?"Reagendar follow-up":"Passar para follow-up",()=>edit(target,"waiting")),button("Cancelar",()=>edit(target,"cancelled"),"cc-task-cancel"))}
+ }
  controls.append(button("Info",()=>info(r)));
  return controls;
 }
 function info(r){
+ if(r.members?.length>1){
+  modal.replaceChildren();const body=mk("div",undefined,"cc-work-form");body.append(mk("h2",r.title),proposalList(r));
+  for(const member of r.members){const panel=mk("section",undefined,"cc-work-row");panel.append(mk("strong",member.record.artist),mk("p",member.record.subject),mk("p",member.next_step),mk("small",member.due_date?"Rever em "+member.due_date:"Sem data"),taskActions(member));body.append(panel)}
+  body.append(button("Fechar",()=>modal.close()));modal.append(body);if(!modal.open)modal.showModal();return;
+ }
+ if(r.members?.length===1)r=r.members[0];
  if(window.CaravelaFriendly){const original=r.record||r.overlay||r;const k=r.record?r.kind:"work_items";window.CaravelaFriendly.open(k,original,{title:r.title,next:r.next_step,context:r.notes||"",edit:()=>edit(r),source:()=>openSource(r)});return}
  modal.replaceChildren();const body=mk("div",undefined,"cc-work-form");body.append(mk("h2",r.title),mk("p",r.artist||"Agência"),mk("p",r.next_step),mk("p","Estado: "+(states[r.status]||r.status)+(r.due_date?" · Rever em "+r.due_date:"")));
  if(r.notes)body.append(mk("p",r.notes));
@@ -129,7 +143,8 @@ function render(){
  for(const r of rows){
   const article=mk("article",undefined,"cc-work-row");article.dataset.state=r.overdue?"overdue":r.bucket;
   const top=mk("div",undefined,"cc-work-row-main");top.append(mk("small",(labels[r.kind]||"Tarefa")+(r.artist?" · "+r.artist:""),"cc-overview-meta"),mk("strong",r.title));
- const context=r.notes||r.record?.notes||r.record?.conditions||"";
+ if(r.kind==="booking"&&r.record)top.append(proposalList(r));
+ const context=r.members?.length>1?"":r.notes||r.record?.notes||r.record?.conditions||"";
  if(context)top.append(mk("p",context.length>230?context.slice(0,227)+"…":context,"cc-task-context"));
  top.append(mk("p","Próximo passo: "+r.next_step,"cc-task-next"));
   if(r.due_date)top.append(mk("small",(r.overdue?"Revisão vencida · ":"Rever · ")+r.due_date));
@@ -148,7 +163,7 @@ function render(){
   const head=mk("div",undefined,"cc-overview-heading");head.append(mk("h3","A aguardar"),button("Ver todos",()=>{filter="waiting";expanded=true;render();list.scrollIntoView({block:"start"})}));waitingPanel.append(head);
   for(const r of waits.slice(0,3)){
    const row=mk("div",undefined,"cc-work-row");row.dataset.state="waiting";
-   const body=mk("div",undefined,"cc-work-row-main");body.append(mk("strong",r.title),mk("p",r.next_step),mk("small",r.due_date?"Rever em "+r.due_date:"Sem data de revisão"));
+   const body=mk("div",undefined,"cc-work-row-main");body.append(mk("strong",r.title),mk("p",r.next_step),mk("small",r.due_date?"Rever em "+r.due_date:"Sem data de revisão"));if(r.kind==="booking"&&r.record)body.append(proposalList(r));
    row.append(body,taskActions(r));waitingPanel.append(row);
   }
  }
@@ -196,7 +211,7 @@ function edit(r,intent=""){
  const name=field("Assunto","title",r.title);name.required=true;
  const artist=field("Artista / âmbito","artist",r.artist||"Caravela Amarela",[["Caravela Amarela","Agência"],["WILDCHAINS","WILDCHAINS"],["Devil of a Woman","Devil of a Woman"],["Ambos","Ambos"],["Ana Beatriz","Ana Beatriz"]]);
  const step=field("Próximo passo","next_step",r.next_step,null,true);step.required=true;
-  const due=field("Rever em","due_date",r.due_date);
+  const due=field("Rever em","due_date",intent==="waiting"&&(!r.due_date||r.due_date<=today())?model.plusDays(today(),7):r.due_date);
  const status=field("Estado","status",intent||r.status||"action",Object.entries({action:"A fazer",waiting:"Follow-up",decision:"A decidir",done:"Concluído",cancelled:"Cancelado"}));
  const options=mk("details",undefined,"cc-work-optional");options.append(mk("summary","Detalhes opcionais"));
  const priority=field("Prioridade","priority",r.priority||"medium",[["high","Alta"],["medium","Normal"],["low","Baixa"]]);options.append(priority.closest("label"));
@@ -216,10 +231,17 @@ function edit(r,intent=""){
   try{
    if(status.value==="waiting"&&!due.value)throw Error("Define quando voltar a acompanhar.");
    if(["done","cancelled"].includes(status.value)&&!notes.value.trim())throw Error("Regista o resultado antes de concluir.");
-   const existing=r.overlay||(r.kind==="work_items"&&r.revision?r:null);
-   const payload={id:existing?.id||newId,...(existing?{revision:existing.revision}:{}),title:name.value,artist:artist.value,owner:r.owner||"",next_step:step.value,due_date:due.value,status:status.value,resolution:["done","cancelled"].includes(status.value)?"action_only":"",priority:priority.value,channel:channel.value,notes:notes.value,source_ref:r.source_ref||"",source_version:r.source_version||"",evidence_reference:r.evidence_reference||""};
-   const res=await window.CaravelaNativeTransport.request("work_items",existing?"PATCH":"POST",payload);
-   const out=await res.json();if(!res.ok||!out.ok)throw Error(["revision_conflict","work_source_changed","record_exists"].includes(out.error)?"O registo mudou. Fecha e reabre para não substituir alterações da equipa.":out.error||"Não foi possível guardar.");
+   const targets=intent==="waiting"&&r.members?.length>1?r.members.filter(x=>x.bucket!=="done"):[r];
+   let saved=0;
+   for(const target of targets){
+    const existing=target.overlay||(target.kind==="work_items"&&target.revision?target:null);
+    const grouped=targets.length>1;
+    const payload={id:existing?.id||(grouped?crypto.randomUUID():newId),...(existing?{revision:existing.revision}:{}),title:grouped?target.title:name.value,artist:grouped?target.artist:artist.value,owner:target.owner||"",next_step:grouped&&step.value===r.next_step?target.next_step:step.value,due_date:due.value,status:status.value,resolution:["done","cancelled"].includes(status.value)?"action_only":"",priority:grouped?target.priority:priority.value,channel:grouped?target.channel||"other":channel.value,notes:grouped?target.notes||"":notes.value,source_ref:target.source_ref||"",source_version:target.source_version||"",evidence_reference:target.evidence_reference||""};
+    const res=await window.CaravelaNativeTransport.request("work_items",existing?"PATCH":"POST",payload);
+    const out=await res.json();if(!res.ok||!out.ok){if(saved){window.dispatchEvent(new Event("caravela-control-work-updated"));void load(true)}throw Error((saved?saved+" ações guardadas. ":"")+(["revision_conflict","work_source_changed","record_exists"].includes(out.error)?"O registo mudou. Fecha e reabre para não substituir alterações da equipa.":out.error||"Não foi possível guardar."))}
+    saved++;
+   }
+   if(status.value==="waiting"){filter="waiting";expanded=true;showHistory=false;}
    modal.close();window.CaravelaControlApp?.openView("dashboard");window.dispatchEvent(new Event("caravela-control-work-updated"));void load(true);
   }catch(e){error.textContent=e.message}finally{editorBusy=false;save.disabled=false}
  };
@@ -262,3 +284,4 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!root.hid
 // No timer-driven data refresh. Opening the dashboard or returning to the tab
 // refreshes data if the local snapshot is more than five minutes old.
 })();
+

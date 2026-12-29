@@ -84,3 +84,17 @@ test("native booking and contact creation use stable IDs and never auto-confirm"
  assert.equal(sql.prepare("SELECT COUNT(*) n FROM control_decision_events").get().n,2);
  sql.close();
 });
+
+
+test("submission receipt can update an exact open-call record but not an award or a changed record",()=>{
+ const r={id,title:"Test festival",provider:"Promoter",artist:"Ambos",kind:"other",source_url:"https://example.com/submit",status:"interesting",next_step:"Apply",review_date:"2026-12-14",revision:"r1"};
+ const evidence="https://mail.google.com/mail/u/0/#all/abcd1234";
+ const make=(record,source=evidence)=>parseQueue([head,[id,stamp,"opportunities","patch",JSON.stringify(record),source]])[0];
+ const patch={id,status:"submitted",next_step:"Await results",review_date:"2027-02-28",expected:{status:"interesting",next_step:"Apply",review_date:"2026-12-14"}};
+ const state={opportunities:[r]};
+ assert.equal(prepare(make(patch),state).state,"apply");
+ assert.equal(prepare(make({...patch,status:"awarded"}),state).state,"review");
+ assert.equal(prepare(make(patch,"Test source"),state).state,"review");
+ assert.equal(prepare(make(patch),{opportunities:[{...r,status:"preparing"}]}).state,"review");
+ assert.equal(prepare(make(patch),{opportunities:[{...r,status:"awarded"}]}).state,"review");
+});

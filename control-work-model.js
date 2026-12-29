@@ -6,12 +6,62 @@
   return !["awarded","declined","closed"].includes(r.status)&&
    (r.status==="submitted"||r.availability!=="closed_verified"&&(!r.deadline||r.deadline>=today));
  }
+ // Group only the same named event in the same edition and date. Keep the
+ // original proposal IDs, revisions, commercial states and evidence intact.
+ const norm=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+ function eventSubject(r){
+  return String(r.subject||"").replace(/\s*[—–-]\s*(?:(?:propostas?|alternativa|concerto|inclusão|atuação)\s+(?:individual(?: e conjunta)?|conjunta|double bill|wildchains|devil(?: of a woman)?)|double bill|wildchains|devil of a woman)\s*$/i,"").trim();
+ }
+ function bookingEventKey(r){
+  const entity=norm(r.contact_name),subject=norm(eventSubject(r)),year=String(r.booking_year||r.event_date?.slice(0,4)||"");
+  if(!entity||!subject||!year)return "booking:"+r.id;
+  return [entity,year,subject,r.event_date||""].join("|");
+ }
+ function proposalKind(r){
+  const a=norm(r.artist);
+  if(a==="ambos"||a==="both"||a.includes("double bill")||a.includes("wildchains")&&a.includes("devil"))return "double";
+  if(a.includes("wildchains"))return "wildchains";
+  if(a.includes("devil"))return "devil";
+  return "other";
+ }
+ function proposalChecks(records){
+  const stages={confirmed:"Confirmado",negotiating:"Em negociação",reply_reported:"Resposta recebida",sent_verified:"Enviada",contact_reported:"Contacto registado",draft:"Em preparação",research:"Por avaliar",closed:"Encerrada",declined:"Recusada",paused:"Em pausa"};
+  return [["double","Double bill"],["wildchains","WILDCHAINS"],["devil","Devil of a Woman"]].map(([key,label])=>{
+   const matches=records.filter(r=>proposalKind(r)===key);
+   const sent=matches.some(r=>["sent_verified","reply_reported","negotiating","confirmed"].includes(r.stage)||r.stage==="contact_reported"&&r.evidence_type==="sent_message"&&r.evidence_reference);
+   return {key,label,sent,registered:matches.length>0,summary:matches.length?matches.map(r=>r.stage==="contact_reported"&&sent?"Envio documentado":stages[r.stage]||"Registada").filter((x,i,a)=>a.indexOf(x)===i).join(" / "):"Sem proposta individual registada"};
+  });
+ }
+ function plusDays(date,days){const d=new Date(date+"T12:00:00Z");if(!Number.isFinite(d.getTime()))return "";d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)}
+ function suggestFollowup(r,today){
+  const from=r.last_contact_date||today;
+  return r.due_date||plusDays(from,7)||plusDays(today,7);
+ }
+ function groupBookings(rows,recordOf=x=>x.record||x){
+  const groups=new Map();
+  for(const row of rows){const r=recordOf(row);const key=bookingEventKey(r);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(row)}
+  return [...groups.values()];
+ }
+ function groupWork(rows,data){
+  const bookingRows=rows.filter(r=>r.kind==="booking"&&r.record),others=rows.filter(r=>r.kind!=="booking"||!r.record);
+  const all=groupBookings(data.booking||[]);
+  const byKey=new Map(all.map(rs=>[bookingEventKey(rs[0]),rs]));
+  for(const members of groupBookings(bookingRows)){
+   const records=byKey.get(bookingEventKey(members[0].record))||members.map(x=>x.record);
+   const rank={decision:0,action:1,waiting:2,upcoming:3,done:4};
+   const active=members.filter(r=>r.bucket!=="done");
+   const sorted=[...(active.length?active:members)].sort((a,b)=>rank[a.bucket]-rank[b.bucket]||(a.due_date||"9999").localeCompare(b.due_date||"9999"));
+   const first=sorted[0],artist=records.some(r=>proposalKind(r)==="double")||records.some(r=>proposalKind(r)==="wildchains")&&records.some(r=>proposalKind(r)==="devil")?"WILDCHAINS + Devil of a Woman":first.artist;
+   others.push({...first,title:first.record.contact_name+" · "+eventSubject(first.record),artist,members,records,overdue:sorted.some(x=>x.overdue),due_date:sorted.map(x=>x.due_date).filter(Boolean).sort()[0]||"",priority:sorted.some(x=>x.priority==="high")?"high":first.priority});
+  }
+  return others;
+ }
  function project(data,today){
   const rows=[],overlays=new Map((data.work_items||[]).filter(x=>x.source_ref).map(x=>[x.source_ref,x])),seen=new Set();
   const add=(kind,r,fields)=>{
-   const ref=kind+":"+r.id,base={source_ref:ref,source_version:String(r.revision??""),title:fields.title||r.title||r.name||r.contact_name||"Assunto",artist:fields.artist||r.artist||"",owner:r.owner||"",next_step:r.next_step||fields.next_step||"Definir próximo passo",due_date:fields.due_date??r.due_date??r.review_date??"",priority:r.priority==="high"||r.priority==="alta"?"high":"medium",status:fields.status||"action",channel:"",notes:"",evidence_reference:r.evidence_reference||"",kind,record:r};
+   const ref=kind+":"+r.id,base={source_ref:ref,source_version:String(r.revision??""),title:fields.title||r.title||r.name||r.contact_name||"Assunto",artist:fields.artist||r.artist||"",owner:r.owner||"",next_step:fields.force_step?fields.next_step:r.next_step||fields.next_step||"Definir próximo passo",due_date:fields.due_date??r.due_date??r.review_date??"",priority:r.priority==="high"||r.priority==="alta"?"high":"medium",status:fields.status||"action",channel:"",notes:"",evidence_reference:r.evidence_reference||"",kind,record:r};
    const overlay=overlays.get(ref);
-   if(overlay){seen.add(ref);if(overlay.source_version===base.source_version)Object.assign(base,overlay,{kind,record:r,overlay});else Object.assign(base,{owner:overlay.owner||base.owner,status:"decision",next_step:"Registo alterado: rever próximo passo",overlay,stale:true})}
+   if(overlay){seen.add(ref);if(overlay.source_version===base.source_version)Object.assign(base,overlay,{kind,record:r,overlay});else if(kind==="booking"&&["contact_reported","sent_verified"].includes(r.stage)&&overlay.status==="waiting")Object.assign(base,{owner:overlay.owner||base.owner,overlay,stale:false});else Object.assign(base,{owner:overlay.owner||base.owner,status:"decision",next_step:"Registo alterado: rever próximo passo",overlay,stale:true})}
    if(base.status==="done"&&base.resolution!=="action_only"&&["booking","finance","opportunities","partnerships","campaigns"].includes(kind)){
     if(base.due_date&&base.due_date>today){base.status="waiting";base.next_step="Ação tratada · acompanhar novamente em "+base.due_date}
     else {base.status="decision";base.next_step="Ação tratada; definir o próximo passo ou atualizar o estado na origem"}
@@ -22,7 +72,7 @@
    if(["declined","closed","paused"].includes(r.stage))continue;
    if(r.stage==="confirmed"&&((r.event_date&&r.event_date<today)||!r.due_date||!r.next_step))continue;
    const sent=["sent_verified","contact_reported"].includes(r.stage);
-   add("booking",r,{title:r.contact_name+" · "+r.subject,status:r.stage==="reply_reported"&&!(r.due_date>today)?"decision":(sent||r.stage==="negotiating"||r.stage==="reply_reported")&&r.due_date>today?"waiting":sent&&!r.due_date?"waiting":"action",next_step:sent?"Definir data de seguimento":"Rever proposta"});
+   add("booking",r,{title:r.contact_name+" · "+r.subject,status:sent?"waiting":r.stage==="reply_reported"&&!(r.due_date>today)?"decision":(r.stage==="negotiating"||r.stage==="reply_reported")&&r.due_date>today?"waiting":"action",due_date:sent?suggestFollowup(r,today):r.due_date,next_step:sent?"Acompanhar se não houver resposta":"Rever proposta"});
   }
   for(const r of data.agenda||[])if(r.status==="planned"&&r.kind!=="unavailable"&&(r.end_date>=today||r.kind==="deadline"))add("agenda",r,{due_date:r.start_date,next_step:r.kind==="deadline"?"Cumprir ou rever prazo":"Preparar compromisso",status:r.kind==="deadline"?"action":"waiting"});
   for(const r of data.finance||[])if(r.status==="due")add("finance",r,{next_step:r.type==="income"?"Confirmar recebimento":"Verificar pagamento",status:"action"});
@@ -45,14 +95,14 @@
   }
   return rows.map(r=>{
    const finished=["done","cancelled"].includes(r.status),overdue=!!r.due_date&&r.due_date<today&&!finished,due=!!r.due_date&&r.due_date<=today;
-   let bucket=finished?"done":r.status==="waiting"?(due?"action":"waiting"):r.status==="decision"?"decision":r.due_date>today?"upcoming":"action";
+   let bucket=finished?"done":r.status==="waiting"?"waiting":r.status==="decision"?"decision":r.due_date>today?"upcoming":"action";
    if(r.status==="waiting"&&!r.due_date||r.stale)bucket="decision";
    return {...r,bucket,overdue,owner_label:ownerKey(r.owner)};
   }).sort((a,b)=>Number(b.overdue)-Number(a.overdue)||Number(b.priority==="high")-Number(a.priority==="high")||(a.due_date||"9999").localeCompare(b.due_date||"9999")||String(a.title).localeCompare(String(b.title),"pt-PT"));
  }
  function overview(data,today,mail={},unavailable=[]){
   const missing=new Set(unavailable),get=k=>data[k]||[];
-  const items=project(data,today),open=items.filter(x=>x.bucket!=="done");
+  const items=groupWork(project(data,today),data),open=items.filter(x=>x.bucket!=="done");
   const bookings=get("booking"),past=x=>x.event_date&&x.event_date<today,
     active=bookings.filter(x=>["contact_reported","sent_verified","reply_reported","negotiating"].includes(x.stage)&&!past(x)),
     pastOpen=bookings.filter(x=>["research","draft","contact_reported","sent_verified","reply_reported","negotiating"].includes(x.stage)&&past(x)),
@@ -94,7 +144,9 @@
     .concat(planned.map(x=>({date:x.start_date<today?today:x.start_date,title:x.title,artist:x.artist||"",record:x,kind:"agenda",label:x.kind==="unavailable"?"Reserva provisória":x.kind==="deadline"?"Prazo":x.start_date<today?"Em curso":"Planeado"})))
     .filter(x=>x.date>=today&&x.title).sort((a,b)=>a.date.localeCompare(b.date));
   const focus=relevant.filter(x=>x.bucket==="action"||x.bucket==="decision").sort((a,b)=>Number(b.overdue)-Number(a.overdue)||Number(b.priority==="high")-Number(a.priority==="high")||(a.due_date||"9999").localeCompare(b.due_date||"9999")||String(a.title).localeCompare(String(b.title),"pt-PT"));
-  return {areas,focus,waiting:relevant.filter(x=>x.bucket==="waiting"),planned:relevant.filter(x=>x.bucket==="upcoming"),upcoming,all:items};
+  const groupedUpcoming=groupBookings(upcoming.filter(x=>x.kind==="booking"),x=>x.record).map(g=>({...g[0],artist:g.some(x=>proposalKind(x.record)==="double")||g.some(x=>proposalKind(x.record)==="wildchains")&&g.some(x=>proposalKind(x.record)==="devil")?"WILDCHAINS + Devil of a Woman":g[0].artist,records:g.map(x=>x.record),label:g.some(x=>x.record.stage==="confirmed")?"Confirmado":g[0].label}));
+  const order=(a,b)=>Number(b.overdue)-Number(a.overdue)||(a.due_date||"9999").localeCompare(b.due_date||"9999")||String(a.title).localeCompare(String(b.title),"pt-PT");
+  return {areas,focus,waiting:relevant.filter(x=>x.bucket==="waiting").sort(order),planned:relevant.filter(x=>x.bucket==="upcoming"),upcoming:[...groupedUpcoming,...upcoming.filter(x=>x.kind!=="booking")].sort((a,b)=>a.date.localeCompare(b.date)),all:items.sort(order)};
  }
  // Compare versions, not last-seen timestamps. No persistent browser storage.
  function changes(previous,next,now=Date.now(),missing=[]){
@@ -111,5 +163,6 @@
   }
   return rows.sort((a,b)=>b.updated_ms-a.updated_ms);
  }
- const api={project,ownerKey,overview,activeOpportunity,changes};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.CaravelaWorkModel=api;
+ const api={project,ownerKey,overview,activeOpportunity,changes,bookingEventKey,eventSubject,proposalKind,proposalChecks,groupBookings,suggestFollowup,plusDays};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.CaravelaWorkModel=api;
 })(typeof globalThis!=="undefined"?globalThis:this);
+

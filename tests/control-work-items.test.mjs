@@ -71,7 +71,7 @@ test("a completed action does not hide an open booking, unpaid invoice or waitin
  const p=model.project({booking:[b],work_items:[w]},"2026-12-11");assert.equal(p.length,1);assert.equal(p[0].bucket,"decision");
  const follow=model.project({booking:[b],work_items:[{...w,due_date:"2026-12-12"}]},"2026-12-11");assert.equal(follow[0].bucket,"waiting");
  const due=model.project({booking:[b],work_items:[{...w,due_date:"2026-12-12"}]},"2026-12-12");assert.equal(due[0].bucket,"decision");
- assert.equal(model.project({work_items:[task({status:"waiting",due_date:"2026-12-11"})]},"2026-12-11")[0].bucket,"action");
+ const waiting=model.project({work_items:[task({status:"waiting",due_date:"2026-12-11"})]},"2026-12-12")[0];assert.equal(waiting.bucket,"waiting");assert.equal(waiting.overdue,true);
 });
 test("Gmail bridge creates a source-bound task once and cannot auto-complete",async()=>{
  const head=["update_id","created_at","kind","operation","record_json","evidence_reference"],stamp="2026-12-11T00:00:00Z";
@@ -107,3 +107,4 @@ test("Gmail task context advances with exact evidence and prior values, never ov
  const rejected=await processBridge(env,[head,first,second,unsafe,stale]);assert.equal(rejected.summary.review,2);
  assert.equal((await (await call("native/work_items")).json()).records[0].source_version,secondVersion);
 });
+

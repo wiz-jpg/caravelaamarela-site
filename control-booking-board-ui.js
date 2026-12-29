@@ -66,7 +66,20 @@
  }
  function effective(r){
   const task=allWorkItems.find(w=>w.source_ref==="booking:"+r.id&&w.source_version===r.revision);
-  return {due:task?task.due_date:r.due_date,step:task?task.next_step:r.next_step,waiting:task?.status==="waiting",finished:["done","cancelled"].includes(task?.status)};
+  const sent=["contact_reported","sent_verified"].includes(r.stage);
+  return {due:task?task.due_date:sent?window.CaravelaWorkModel?.suggestFollowup(r,today())||r.due_date:r.due_date,step:task?task.next_step:r.next_step,waiting:task?.status==="waiting",finished:["done","cancelled"].includes(task?.status)};
+ }
+ function groupedCard(entries){
+  const first=entries[0],model=window.CaravelaWorkModel,records=entries.map(e=>e.item.record);
+  const card=el("article",undefined,"cc-board-item cc-board-real");
+  card.append(el("strong",records[0].contact_name,"cc-board-item-title"),el("small",model.eventSubject(records[0])));
+  for(const p of model.proposalChecks(records))card.append(el("small",(p.sent?"✓ ":"○ ")+p.label+" · "+p.summary));
+  const date=records[0].event_date;if(date)card.append(el("small","Evento: "+date));
+  const dates=records.map(r=>effective(r)).filter(a=>!a.finished&&a.due).map(a=>a.due).sort();
+  if(dates.length)card.append(el("small","Follow-up: "+dates[0]+(dates[0]<today()?" · em atraso":"")));
+  const details=el("details",undefined,"cc-board-card-meta");details.append(el("summary","Ver propostas e condições"));
+  for(const entry of entries)details.append(rowCard(entry.item,entry.key));
+  card.append(details);return card;
  }
  function rowCard(item,key){
   const r=item.record,c=item.contact;
@@ -78,6 +91,7 @@
   card.append(title,el("span",rowArtists(item),"cc-board-artist"));
   const event=r?.subject||"",location=item.locality||"Local por confirmar";
   if(event)card.append(el("small",event));
+  if(r&&window.CaravelaWorkModel)for(const p of window.CaravelaWorkModel.proposalChecks([r]))card.append(el("small",(p.sent?"✓ ":"○ ")+p.label+" · "+p.summary));
   if(item.locality)card.append(el("small",location));
   if(r)card.dataset.bookingStage=r.stage;
   if(r)card.append(el("span",({research:"Por avaliar",draft:"Em preparação",contact_reported:"Envio por validar",sent_verified:"À espera de resposta",reply_reported:"Resposta por validar",negotiating:"Em negociação",confirmed:"Confirmado",declined:"Recusado",paused:"Em pausa",closed:"Encerrado"})[r.stage]||r.stage,"cc-record-state"));
@@ -242,7 +256,10 @@
   };
   let visibleTotal=0;
   function showRows(holder,label,entries,{fold=false}={}){
-    const items=entries.filter(x=>eligible(x.item));
+    const model=window.CaravelaWorkModel;
+    const native=entries.filter(x=>x.item.record),others=entries.filter(x=>!x.item.record).map(x=>[x]);
+    const grouped=model?model.groupBookings(native,x=>x.item.record):native.map(x=>[x]);
+    const items=[...grouped,...others].filter(g=>g.some(x=>eligible(x.item)));
     visibleTotal+=items.length;
     if(!items.length)return;
     const section=el(fold?"details":"section",undefined,fold?"cc-board-secondary cc-phase-section":"cc-phase-section");
@@ -252,13 +269,13 @@
     let shown=0;
     const draw=()=>{
       if(shown)return;
-      const key=items[0]?.key;
+      const key=items[0]?.[0]?.key;
       const cap=key==="confirmed"?12:6;
       const add=(count)=>{
         let pastHeading=rail.querySelector(".cc-board-past-heading");
-        for(const entry of items.slice(shown,shown+count)){
-          if(entry.key==="confirmed"&&entry.item.past&&!pastHeading){pastHeading=el("p","Concertos já realizados","cc-board-past-heading");rail.append(pastHeading)}
-          rail.append(rowCard(entry.item,entry.key));
+        for(const group of items.slice(shown,shown+count)){
+          const entry=group[0];if(entry.key==="confirmed"&&entry.item.past&&!pastHeading){pastHeading=el("p","Concertos já realizados","cc-board-past-heading");rail.append(pastHeading)}
+          rail.append(group.length>1?groupedCard(group):rowCard(entry.item,entry.key));
         }
         shown=Math.min(items.length,shown+count);
         if(more){more.hidden=shown>=items.length;more.textContent="Ver mais ("+(items.length-shown)+")"}
@@ -282,11 +299,20 @@
     const stamp=today(),due=x=>{const a=effective(x.item.record);return !a.finished&&!!a.due&&a.due<=stamp};
     const sent=x=>["contact_reported","sent_verified"].includes(x.item.record.stage);
     const negotiation=x=>["reply_reported","negotiating"].includes(x.item.record.stage);
-    if(mode==="ongoing")showRows(body,"Negociações em curso",distinct.filter(negotiation));
-    if(mode==="waiting")showRows(body,"A aguardar resposta",distinct.filter(x=>{const a=effective(x.item.record);return (sent(x)||a.waiting)&&!due(x)&&!a.finished}));
+    const model=window.CaravelaWorkModel;
+    const groups=model?model.groupBookings(distinct,x=>x.item.record):distinct.map(x=>[x]);
+    const follow=g=>g.some(x=>!effective(x.item.record).finished&&(sent(x)||effective(x.item.record).waiting||negotiation(x)&&due(x)));
+    const urgent=g=>g.some(due);
+    const scheduled=g=>g.some(x=>!effective(x.item.record).finished&&!!effective(x.item.record).due);
+    const negotiating=g=>g.some(x=>negotiation(x)&&!effective(x.item.record).finished&&!effective(x.item.record).waiting);
+    const negotiations=groups.filter(g=>negotiating(g)&&!follow(g));
+    const followups=groups.filter(follow);
+    if(mode==="ongoing")showRows(body,"Negociações em curso",negotiations.flat());
+    if(mode==="waiting")showRows(body,"A aguardar resposta sem data",followups.filter(g=>!scheduled(g)).flat());
     if(mode==="followup"){
-      showRows(body,"Contactos a acompanhar agora",distinct.filter(x=>(sent(x)||negotiation(x))&&due(x)));
-      showRows(body,"Contactos sem data de seguimento",distinct.filter(x=>sent(x)&&!effective(x.item.record).due&&!effective(x.item.record).finished),{fold:true});
+      showRows(body,"Contactos a acompanhar agora",followups.filter(urgent).flat());
+      showRows(body,"Follow-up planeado",followups.filter(g=>!urgent(g)&&scheduled(g)).flat());
+      showRows(body,"Contactos sem data de seguimento",followups.filter(g=>!scheduled(g)).flat(),{fold:true});
       for(const [kind,label,group] of allGroups)if(matchesType(kind))showRows(body,label+" · histórico a rever",itemsIn(group,["ongoing"]).filter(x=>!x.item.record),{fold:true});
     }
   }
@@ -516,3 +542,4 @@
  for(const ev of ["caravela-control-booking-updated","caravela-control-contacts-updated","caravela-control-contact-action","caravela-control-work-updated","caravela-control-manual-refresh"])window.addEventListener(ev,()=>{if(!view.hidden)void load();else loaded=false});
  window.addEventListener("caravela-control-signed-out",()=>{allBookings=[];allContacts=[];allActions=[];allReviews=[];allWorkItems=[];workLoaded=false;published=[];archiveReady=false;loaded=false;render()});
 })();
+

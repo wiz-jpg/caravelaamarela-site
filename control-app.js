@@ -68,7 +68,7 @@
     ["agenda", "Agenda", "Concertos, compromissos e indisponibilidades registadas."],
     ["opportunities", "Open calls", "Candidaturas, apoios e oportunidades com prazo e próximo passo."],
     ["artists", "Artistas", "Projetos, condições e histórico das fichas originais."],
-    ["finance", "Finanças", "Comissões, serviços, despesas e valores a receber — apenas movimentos registados."],
+    ["finance", "Finanças", "Revisões financeiras, pagamentos e movimentos da agência."],
     ["partnerships", "Parcerias", "Marcas, entidades e parceiros estratégicos: histórico, propostas, evidência e próximos passos."],
     ["communications", "Comunicações", "Leitura do Zoho e identificação de endereços, sem envios automáticos."],
     ["sources", "Dados e backups", "Importação, cofre, fontes sincronizadas e recuperação de versões."],

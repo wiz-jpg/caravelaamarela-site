@@ -27,7 +27,6 @@
  for(const [id,title,viewId,button] of [
   ["follow","Booking · Follow-up","booking","Ver Booking"],
   ["calendar","Agenda · prazos a tratar","agenda","Ver agenda"],
-  ["finance","Pagamentos pendentes","finance","Ver finanças"],
   ["opps","Candidaturas abertas","opportunities","Ver candidaturas"],
   ["press","Imprensa a preparar","press","Ver imprensa"],
   ["now","A contactar","booking","Ver contactos"],
@@ -40,7 +39,7 @@
   card.dataset.taskGroup=id;
   card.hidden=true;
   card.append(heading,count,list);
-  (["follow","calendar","finance","opps","press"].includes(id)?columns:laterList).append(card);
+  (["follow","calendar","opps","press"].includes(id)?columns:laterList).append(card);
   slots[id]={count,list,card,size:0};
  }
  view.querySelector(".cc-panel-head")?.after(panel);
@@ -60,7 +59,7 @@
  panel.after(archiveDrawer);
  const statusLine=mk("p","","cc-daily-status");statusLine.setAttribute("role","status");panel.append(statusLine);
  function updateSummary(){
-  const primary=["follow","calendar","finance","opps","press"];
+  const primary=["follow","calendar","opps","press"];
   const actionable=primary.reduce((sum,key)=>sum+slots[key].size,0);
   emptyToday.hidden=actionable>0;
   emptyToday.textContent="Sem outras tarefas registadas nestas áreas para já.";
@@ -85,7 +84,7 @@
   const max=2;
   for(const v of values.slice(0,max))slot.list.append(item(v[0],v[1],v[2],v[3],v[4],id==="now"?"contact":id==="follow"?"followup":""));
   if(values.length>max){
-   const more=linkTo(id==="follow"||id==="now"?"booking":id==="press"?"press":id==="finance"?"finance":id==="calendar"?"agenda":id==="network"?"other-contacts":"opportunities",
+   const more=linkTo(id==="follow"||id==="now"?"booking":id==="press"?"press":id==="calendar"?"agenda":id==="network"?"other-contacts":"opportunities",
     "Ver todos ("+(values.length-max)+" restantes)",id==="now"?"contact":id==="follow"?"followup":"");
    more.classList.add("cc-essential-more");slot.list.append(more);
   }
@@ -124,8 +123,8 @@
   emptyToday.hidden=true;
   const unavailable=[];
   try{
-   const [book,contacts,archive,opps,finance,agenda]=await Promise.all([
-    t.request("booking"),t.request("contacts"),t.request("archive"),t.request("opportunities"),t.request("finance").catch(()=>null),t.request("agenda").catch(()=>null)
+   const [book,contacts,archive,opps,agenda]=await Promise.all([
+    t.request("booking"),t.request("contacts"),t.request("archive"),t.request("opportunities"),t.request("agenda").catch(()=>null)
    ]);
    if(!book.ok||!contacts.ok||!opps.ok)throw Error("Dados operacionais indisponíveis");
    const [b,c,o]=await Promise.all([book.json(),contacts.json(),opps.json()]);
@@ -142,18 +141,11 @@
    const follow=(projected?.waiting||[]).map(x=>[x.title,
     (x.due_date?"Rever "+x.due_date:"Prazo por definir")+" · "+x.next_step,"booking",null,x.record]);
    fill("follow",follow,"Sem contactos em acompanhamento.");
-   if(finance?.ok){
-    const money=await finance.json();
-    const due=(money.records||[]).filter(x=>x.status==="due"&&(!x.due_date||x.due_date<=stamp))
-      .sort((a,b)=>(a.due_date||"9999").localeCompare(b.due_date||"9999"))
-      .map(x=>[x.title,(x.type==="income"?"A receber ":"A pagar ")+new Intl.NumberFormat("pt-PT",{style:"currency",currency:"EUR"}).format(x.amount)+(x.due_date?" · "+x.due_date:" · sem prazo"),"finance"]);
-    fill("finance",due,"Sem movimentos a receber ou pagar com prazo vencido ou por definir.");
-   }else {fill("finance",[],"Não foi possível consultar os movimentos financeiros.");unavailable.push("Finanças")}
    if(agenda?.ok){
     const cal=await agenda.json();
     const horizon=new Date(stamp+"T00:00:00Z");horizon.setUTCDate(horizon.getUTCDate()+7);
     const until=horizon.toISOString().slice(0,10);
-    const upcoming=(cal.records||[]).filter(x=>x.status==="planned"&&x.kind==="deadline"&&x.start_date<=until)
+    const upcoming=(cal.records||[]).filter(x=>x.status==="planned"&&x.kind==="deadline"&&!model?.financialAgenda(x)&&x.start_date<=until)
       .sort((a,b)=>a.start_date.localeCompare(b.start_date))
       .map(x=>[x.title+" · "+x.artist,x.start_date+(x.notes?" · "+x.notes.split("Gmail:")[0].slice(0,160):""),"agenda"]);
     fill("calendar",upcoming,"Sem compromissos próximos ou revisões vencidas registados.");

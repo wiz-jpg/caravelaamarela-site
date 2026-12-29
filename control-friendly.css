@@ -629,3 +629,6 @@ body{background:var(--cc-bg);color:var(--cc-text)}
 #control-app .cc-call-deadline[data-urgency=soon],#control-app .cc-call-deadline[data-urgency=soon] small{color:#a52626}
 #control-app .cc-call-no-deadline{font-weight:700;color:#526174}
 @media(max-width:480px){#control-app .cc-agenda-upcoming-row{grid-template-columns:minmax(80px,100px) minmax(0,1fr) 8px;gap:8px;padding:10px}#control-app .cc-agenda-upcoming-row time{font-size:12px}}
+
+#control-app .cc-work-row[data-state=ongoing]{border-left-color:#4f9670}
+#control-app .cc-ongoing-label{color:#276749;font-weight:650}

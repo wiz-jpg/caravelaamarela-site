@@ -32,3 +32,33 @@ test("submitted opportunities wait for results beyond application deadline",()=>
 test("missing follow-up date uses a stable seven-day review from contact",()=>{
  assert.equal(model.suggestFollowup({...a,due_date:""},today),"2026-12-17");
 });
+test("confirmed or reported-confirmed event with pending logistics is ongoing even without a review date",()=>{
+ const devil=booking("devil","Devil of a Woman","Concentração — concerto Devil",{contact_name:"Grupo Motard Vilar de Mouros",stage:"reply_reported",event_date:"2027-08-21",due_date:"",next_step:"Acertar horários e logística mais perto do concerto.",notes:"Estado indicado pela fonte: confirmed. Validação comercial humana pendente."});
+ const wild=booking("wc","WILDCHAINS","Concentração — inclusão WILDCHAINS",{contact_name:devil.contact_name,event_date:devil.event_date,due_date:"",next_step:"Aguardar decisão sobre acrescentar WILDCHAINS"});
+ const data={booking:[wild,devil]};
+ const view=model.overview(data,today);
+ assert.equal(view.ongoing.length,1);assert.equal(view.waiting.length,0);assert.equal(view.focus.length,0);
+ assert.equal(view.ongoing[0].members.length,2);
+ assert.equal(view.ongoing[0].next_step,devil.next_step);assert.equal(view.ongoing[0].due_date,"");
+ assert.equal(view.ongoing[0].records.find(r=>r.id==="wc").stage,"contact_reported");
+ assert.equal(view.ongoing[0].record.stage,"reply_reported");
+ const confirmed={...devil,stage:"confirmed",due_date:"2027-07-01"};
+ assert.equal(model.overview({booking:[confirmed]},today).ongoing.length,1);
+ assert.equal(model.overview({booking:[confirmed]},"2027-08-22").ongoing.length,0);
+});
+test("confirmation to validate and open proposals do not become logistics just because names or dates match",()=>{
+ const open={...a,stage:"reply_reported",notes:"Estado indicado pela fonte: confirmed.",next_step:"Confirmar a natureza da atuação e localizar confirmação original",due_date:""};
+ assert.equal(model.overview({booking:[open]},today).focus.length,1);
+ assert.equal(model.overview({booking:[open]},today).ongoing.length,0);
+ const noStep={...a,stage:"confirmed",next_step:"",due_date:""};
+ assert.equal(model.overview({booking:[noStep]},today).ongoing.length,0);
+});
+test("ongoing can be set explicitly on a task or proposal, optionally without review date, and completed independently",()=>{
+ const manual={id:"manual",title:"Ajustar material",status:"ongoing",priority:"medium",due_date:"",next_step:"Acertar logística"};
+ assert.equal(model.overview({work_items:[manual]},today).ongoing.length,1);
+ const overlay={id:"overlay",source_ref:"booking:a",source_version:"v1",status:"ongoing",due_date:"",next_step:"Horários"};
+ assert.equal(model.overview({booking:[a],work_items:[overlay]},today).ongoing.length,1);
+ const done={...overlay,status:"done",resolution:"action_only",notes:"Logística fechada"};
+ assert.equal(model.overview({booking:[a],work_items:[done]},today).ongoing.length,0);
+ assert.equal(model.overview({booking:[a],work_items:[done]},today).all[0].bucket,"done");
+});

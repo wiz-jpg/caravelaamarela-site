@@ -10,7 +10,7 @@ export function validateWorkItem(input){
   if(typeof x!=="string"||x.length>max)return null;
   r[key]=x.trim();
  }
- if(!r.title||!r.next_step||!date(r.due_date)||!["action","waiting","decision","done","cancelled"].includes(input.status)||!["high","medium","low"].includes(input.priority))return null;
+ if(!r.title||!r.next_step||!date(r.due_date)||!["action","waiting","decision","ongoing","done","cancelled"].includes(input.status)||!["high","medium","low"].includes(input.priority))return null;
  if(input.status==="waiting"&&!r.due_date)return null;
  if(r.source_ref&&(!SOURCE.test(r.source_ref)||r.source_ref!==r.source_ref.toLowerCase()))return null;
  if(r.source_ref&&!r.source_ref.startsWith("gmail:")&&!r.source_version)return null;
@@ -26,3 +26,4 @@ export async function workItemId(ref){
  const hex=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("caravela-work-v1:"+ref))),x=>x.toString(16).padStart(2,"0")).join("");
  return hex.slice(0,8)+"-"+hex.slice(8,12)+"-5"+hex.slice(13,16)+"-a"+hex.slice(17,20)+"-"+hex.slice(20,32);
 }
+

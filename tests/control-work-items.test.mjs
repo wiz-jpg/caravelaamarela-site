@@ -28,6 +28,14 @@ test("manual tasks require next step, waiting review date and outcome when done"
  assert.equal(validateWorkItem(task({due_date:"2027-02-31"})),null);
  assert.ok(validateWorkItem(task({status:"done",notes:"Call completed"})));
 });
+test("ongoing operational tasks accept an optional date and persist without modifying commercial status",async()=>{
+ const original=task({status:"ongoing",next_step:"Acertar logística",due_date:""});
+ assert.ok(validateWorkItem(original));
+ const created=await call("native/work_items","POST",original);assert.equal(created.status,201);
+ const saved=(await created.json()).record;assert.equal(saved.status,"ongoing");
+ const list=await (await call("native/work_items")).json();assert.equal(list.records[0].status,"ongoing");
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM control_decision_events WHERE operation='crm_booking_v1'").get().n,0);
+});
 test("shared task is revision protected, auditable and exportable",async()=>{
  const original=task();
  const a=await call("native/work_items","POST",original);assert.equal(a.status,201);

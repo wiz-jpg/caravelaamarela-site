@@ -36,24 +36,34 @@
  const query=mk("input");query.type="search";query.placeholder="Pesquisar apoios, programas, países, artistas…";
  query.setAttribute("aria-label","Pesquisar fontes e oportunidades");
  const create=mk("button","+ Guardar oportunidade","cc-primary");create.type="button";
- const reload=mk("button","Atualizar registos","cc-neutral");reload.type="button";
- tools.append(query,create,reload);box.append(tools);
+ const reload=mk("button","Atualizar e pesquisar novos","cc-primary");reload.type="button";
+ const searchYear=mk("select");searchYear.setAttribute("aria-label","Ano da pesquisa");
+ const stamp=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Lisbon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+ const thisYear=Number(stamp().slice(0,4));for(const y of [thisYear,thisYear+1]){const o=mk("option",String(y));o.value=String(y);searchYear.append(o)}
+ searchYear.value=String(Number(stamp().slice(5,7))>=10?thisYear+1:thisYear);
+ const territory=mk("select");territory.setAttribute("aria-label","Território da pesquisa");
+ for(const [v,label] of [["EU","Europa"],["PT","Portugal"],["ES","Espanha"],["FR","França"]]){const o=mk("option",label);o.value=v;territory.append(o)}
+ tools.append(query,create);const searchTools=mk("div",undefined,"cc-radar-tools cc-open-call-search");searchTools.append(searchYear,territory,reload);box.append(tools,searchTools);
+ const discovery=mk("section",undefined,"cc-radar-tracked");discovery.hidden=true;
+ const discoveryTitle=mk("h3","Novas oportunidades a verificar"),discoveryStatus=mk("p","","cc-lead");discoveryStatus.setAttribute("role","status");
+ const discoveryList=mk("div",undefined,"cc-radar-grid");discovery.append(discoveryTitle,discoveryStatus,discoveryList);
  const sources=mk("details",undefined,"cc-radar-sources cc-radar-source-drawer");
  sources.append(mk("summary","Fontes oficiais para investigar · "+official.length+" referências"));
  const sourceList=mk("div",undefined,"cc-radar-grid");sources.append(sourceList);
  const tracked=mk("section",undefined,"cc-radar-tracked");
- tracked.append(mk("h3","Oportunidades a acompanhar"));
+ tracked.append(mk("h3","Open calls a acompanhar"));
  const status=mk("p","","cc-lead");status.setAttribute("role","status");
  const trackedList=mk("div",undefined,"cc-radar-grid");tracked.append(status,trackedList);
- const inactive=mk("details",undefined,"cc-radar-tracked cc-board-secondary");
- inactive.append(mk("summary","Histórico · expiradas, encerradas e decisões finais"));
- const inactiveStatus=mk("p","As fontes oficiais abaixo são para consulta, não candidaturas comprovadamente abertas.","cc-lead");
- const inactiveList=mk("div",undefined,"cc-radar-grid");
- inactive.append(inactiveStatus,inactiveList);
+ const submitted=mk("section",undefined,"cc-radar-tracked"),submittedList=mk("div",undefined,"cc-radar-grid");
+ submitted.append(mk("h3","Candidaturas submetidas · aguardar resultados"),submittedList);
+ const expired=mk("details",undefined,"cc-radar-tracked cc-board-secondary"),expiredSummary=mk("summary","Expirados"),expiredList=mk("div",undefined,"cc-radar-grid");
+ expired.append(expiredSummary,expiredList);
+ const inactive=mk("details",undefined,"cc-radar-tracked cc-board-secondary"),inactiveSummary=mk("summary","Decisões / histórico"),inactiveList=mk("div",undefined,"cc-radar-grid");
+ inactive.append(inactiveSummary,inactiveList);
  const editShell=mk("div",undefined,"cc-radar-editor");editShell.hidden=true;
- box.append(tracked,inactive,sources,editShell);
+ box.append(tracked,submitted,discovery,expired,inactive,sources,editShell);
  view.querySelector(".cc-panel-head")?.after(box);
- let rows=[],busy=false,ready=false;
+ let rows=[],busy=false,ready=false,loadEpoch=0,searchEpoch=0,searching=false,leads=[];
  const search=()=>query.value.trim().toLocaleLowerCase("pt-PT");
  const includes=(s,q)=>!q||s.toLocaleLowerCase("pt-PT").includes(q);
  function externalLink(url,label){
@@ -61,7 +71,7 @@
   a.href=url;a.target="_blank";a.rel="noopener noreferrer";return a;
  }
  function render(){
-  const q=search();sourceList.replaceChildren();trackedList.replaceChildren();inactiveList.replaceChildren();
+  const q=search();sourceList.replaceChildren();trackedList.replaceChildren();submittedList.replaceChildren();expiredList.replaceChildren();inactiveList.replaceChildren();
   if(q)sources.open=true;
   const matches=official.filter(s=>includes([s.title,s.provider,s.note,s.tags].join(" "),q));
   for(const source of matches){
@@ -78,35 +88,78 @@
   if(!matches.length)sourceList.append(mk("p","Nenhuma fonte coincide com a pesquisa.","cc-lead"));
   const filtered=rows.filter(r=>includes([r.title,r.provider,r.artist,r.country,r.next_step,
     r.status,r.notes,r.eligibility_note].join(" "),q));
-  const sorted=filtered.sort((a,b)=>{
-   const live=x=>["closed","declined","awarded"].includes(x.status)?1:0;
-   return live(a)-live(b)||(a.review_date||a.deadline||"9999").localeCompare(b.review_date||b.deadline||"9999")||
-     a.title.localeCompare(b.title,"pt-PT")
-  });
-  const stamp=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Lisbon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-  const active=x=>window.CaravelaWorkModel?.activeOpportunity(x,stamp)??!["closed","declined","awarded"].includes(x.status);
-  const openRecords=sorted.filter(x=>window.CaravelaOpportunityCheck?.open(x,stamp));
+  const model=window.CaravelaWorkModel;if(!model)return;
+  const day=stamp(),bucket=r=>model.opportunityBucket(r,day);
+  const sorted=filtered.sort(model.compareOpportunityDeadlines);
+  const lists={active:trackedList,submitted:submittedList,expired:expiredList,history:inactiveList};
+  const counts={active:0,submitted:0,expired:0,history:0};
+  const openRecords=sorted.filter(x=>bucket(x)==="active"&&window.CaravelaOpportunityCheck?.open(x,day));
   for(const row of sorted){
-   const isOpen=openRecords.includes(row);
+   const group=bucket(row);counts[group]++;
    const card=mk("article",undefined,"cc-radar-item cc-radar-saved");
+   if(row.deadline){
+    const due=mk("time",row.deadline.split("-").reverse().join("/"),"cc-call-deadline");due.dateTime=row.deadline;
+    const days=Math.round((Date.parse(row.deadline)-Date.parse(day))/86400000);
+    if(group==="active"){due.dataset.urgency=days<=7?"soon":"normal";due.append(mk("small",days===0?"Fecha hoje":days===1?"Fecha amanhã":"Fecha em "+days+" dias"))}
+    if(group==="expired")due.append(mk("small",days<0?"Prazo terminado":"Abertura encerrada"));
+    card.append(due);
+   }else card.append(mk("small","Prazo por confirmar","cc-call-no-deadline"));
    card.append(mk("strong",row.title),mk("small",row.provider+" · "+(kindLabels[row.kind]||row.kind)));
-   const flag=mk("span",states[row.status]||row.status,"cc-radar-state");card.append(flag);
+   card.append(mk("span",states[row.status]||row.status,"cc-radar-state"));
    if(row.artist)card.append(mk("small","Artista: "+row.artist));
-   if(row.deadline)card.append(mk("small","Prazo registado: "+row.deadline));
    if(row.review_date)card.append(mk("small","Rever: "+row.review_date));
-   if(row.verified_on)card.append(mk("small","Fonte consultada em: "+row.verified_on));
-   if(isOpen)card.append(mk("small","Abertura verificada em: "+row.open_verified_on));
-   else card.append(mk("small",row.status==="submitted"?"Candidatura submetida · acompanhar decisão":active(row)?"Abertura por verificar · consultar fonte":"Prazo terminado ou oportunidade encerrada"));
+   if(openRecords.includes(row))card.append(mk("small","Abertura verificada em: "+row.open_verified_on));
+   else if(group==="submitted")card.append(mk("small","Acompanhar decisão"));
+   else if(group==="active")card.append(mk("small","Abertura por verificar · consultar fonte"));
+   else if(group==="expired"&&row.availability==="closed_verified")card.append(mk("small","Encerramento confirmado na fonte"));
    card.append(mk("p",row.next_step,"cc-lead"));
-   const acts=mk("div",undefined,"cc-radar-actions");
-   acts.append(externalLink(row.source_url,"Consultar fonte"));
-   const button=mk("button","Editar acompanhamento","cc-neutral");button.type="button";
-   button.textContent="Info";button.onclick=()=>window.CaravelaFriendly?window.CaravelaFriendly.open("opportunities",row,{edit:()=>edit(row)}):edit(row);acts.append(button);card.append(acts);
-   (active(row)?trackedList:inactiveList).append(card);
+   const acts=mk("div",undefined,"cc-radar-actions");acts.append(externalLink(row.source_url,"Consultar fonte"));
+   const button=mk("button","Info","cc-neutral");button.type="button";
+   button.onclick=()=>window.CaravelaFriendly?window.CaravelaFriendly.open("opportunities",row,{edit:()=>edit(row)}):edit(row);acts.append(button);card.append(acts);
+   lists[group].append(card);
   }
-  if(!trackedList.children.length)trackedList.append(mk("p","Sem oportunidades ativas neste filtro.","cc-lead"));
-  if(!inactiveList.children.length)inactiveList.append(mk("p","Sem outras oportunidades guardadas neste filtro.","cc-lead"));
-  if(ready)status.textContent=sorted.filter(active).length+" a acompanhar · "+openRecords.length+" abertas e verificadas. Nenhuma candidatura é submetida automaticamente.";
+  if(!counts.active)trackedList.append(mk("p","Sem oportunidades ativas neste filtro.","cc-lead"));
+  submitted.hidden=!counts.submitted;
+  expiredSummary.textContent="Expirados ("+counts.expired+")";
+  inactiveSummary.textContent="Decisões / histórico ("+counts.history+")";
+  if(!counts.expired)expiredList.append(mk("p","Sem candidaturas expiradas.","cc-lead"));
+  if(!counts.history)inactiveList.append(mk("p","Sem decisões ou registos arquivados.","cc-lead"));
+  if(ready)status.textContent=counts.active+" a acompanhar · "+openRecords.length+" abertas e verificadas.";
+  renderDiscovery();
+ }
+ function urlKey(value){
+  try{const u=new URL(value);u.hash="";for(const k of [...u.searchParams.keys()])if(/^utm_|^(fbclid|gclid)$/i.test(k))u.searchParams.delete(k);u.searchParams.sort();return u.hostname.replace(/^www\./,"")+u.pathname.replace(/\/$/,"")+u.search}
+  catch{return String(value||"")}
+ }
+ function renderDiscovery(){
+  discoveryList.replaceChildren();
+  const known=new Set(rows.map(r=>urlKey(r.source_url))),seen=new Set();
+  for(const lead of leads){
+   const key=urlKey(lead.url);if(known.has(key)||seen.has(key))continue;seen.add(key);
+   const card=mk("article",undefined,"cc-radar-item");
+   card.append(mk("strong",lead.title),mk("small",lead.source_host+" · Abertura e prazo por confirmar"),mk("p",lead.description,"cc-lead"));
+   const acts=mk("div",undefined,"cc-radar-actions"),capture=mk("button","Rever e guardar","cc-neutral");capture.type="button";
+   capture.onclick=()=>edit({title:lead.title,provider:lead.source_host,kind:"other",source_url:lead.url,artist:"Ambos",status:"research",availability:"unverified",next_step:"Confirmar entidade, elegibilidade, abertura e prazo na fonte oficial"});
+   acts.append(externalLink(lead.url,"Consultar fonte"),capture);card.append(acts);discoveryList.append(card);
+  }
+  if(leads.length&&!discoveryList.children.length)discoveryList.append(mk("p","Os resultados encontrados já estão registados.","cc-lead"));
+ }
+ async function refreshAndSearch(){
+  if(searching)return;searching=true;reload.disabled=true;const version=++searchEpoch;
+  discovery.hidden=false;leads=[];discoveryList.replaceChildren();discoveryStatus.textContent="A atualizar registos e pesquisar novas candidaturas…";
+  const updated=await load(true);
+  if(version!==searchEpoch)return;
+  const prefix=updated?"Registos atualizados. ":"Não foi possível atualizar os registos. ";
+  try{
+   if(!updated)throw Error("records_unavailable");
+   const api=window.CaravelaFestivalSearch;if(!api?.searchOpenCalls)throw Error("search_provider_not_configured");
+   const response=await api.searchOpenCalls(Number(searchYear.value),territory.value);
+   const data=await response.json();if(version!==searchEpoch)return;
+   if(!response.ok||!data.ok)throw Error(data.error||"search_provider_unavailable");
+   leads=Array.isArray(data.items)?data.items:[];renderDiscovery();
+   discoveryStatus.textContent=prefix+(leads.length?"Resultados para verificar manualmente; nenhuma abertura ou prazo foi confirmado pela pesquisa.":"Nenhuma nova referência encontrada.")+(data.queries_succeeded<data.queries_requested?" Pesquisa parcial.":"");
+  }catch(e){if(version===searchEpoch)discoveryStatus.textContent=prefix+(e.message==="search_provider_not_configured"?"Pesquisa externa por configurar.":e.message==="records_unavailable"?"Pesquisa adiada para evitar duplicados.":"Não foi possível concluir a pesquisa externa.")}
+  finally{if(version===searchEpoch){searching=false;reload.disabled=false}}
  }
  function field(form,name,title,type="text",opts=null,val=""){
   const label=mk("label",title),element=mk(type==="select"?"select":type==="textarea"?"textarea":"input");
@@ -167,21 +220,23 @@
   };
   editShell.append(form);editShell.scrollIntoView({behavior:"smooth",block:"start"});
  }
- async function load(){
-  const t=window.CaravelaNativeTransport;if(!t){status.textContent="Inicia sessão para consultar as candidaturas.";return}
-  status.textContent="A consultar o cofre privado…";
+ async function load(force=false){
+  const t=window.CaravelaNativeTransport;if(!t){status.textContent="Inicia sessão para consultar as candidaturas.";return false}
+  const version=++loadEpoch;status.textContent="A consultar o cofre privado…";
   try{
-   const response=await t.request("opportunities","GET");
+   const response=await (force&&t.refreshOpportunities?t.refreshOpportunities():t.request("opportunities","GET"));
    if(!response.ok)throw Error("Acesso indisponível");
    const data=await response.json();if(!data.ok)throw Error("Leitura indisponível");
-   rows=data.records||[];ready=true;render();
-  }catch(e){status.textContent="Não foi possível consultar candidaturas: "+e.message}
+   if(version!==loadEpoch)return false;
+   rows=data.records||[];ready=true;render();return true;
+  }catch(e){if(version===loadEpoch)status.textContent="Não foi possível consultar candidaturas: "+e.message;return false}
  }
  window.addEventListener("caravela-friendly-edit-opportunity",e=>{if(e.detail?.record?.id)edit(e.detail.record)});
- query.oninput=render;create.onclick=()=>edit();reload.onclick=()=>void load();
+ query.oninput=render;create.onclick=()=>edit();reload.onclick=()=>void refreshAndSearch();
  window.addEventListener("caravela-control-view-opened",e=>{if(e.detail?.view==="opportunities")void load()});
  window.addEventListener("caravela-control-token-ready",()=>void load());
  window.addEventListener("caravela-control-authenticated",()=>void load());
- window.addEventListener("caravela-control-signed-out",()=>{rows=[];ready=false;render();status.textContent="Sessão terminada";});
+ window.addEventListener("caravela-control-signed-out",()=>{loadEpoch++;searchEpoch++;searching=false;reload.disabled=false;rows=[];leads=[];ready=false;discovery.hidden=true;discoveryList.replaceChildren();editShell.hidden=true;editShell.replaceChildren();render();status.textContent="Sessão terminada";});
  render();
 })();
+

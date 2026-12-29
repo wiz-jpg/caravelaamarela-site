@@ -608,3 +608,24 @@ body{background:var(--cc-bg);color:var(--cc-text)}
 #control-app .cc-info-header>button{flex:none}
 #control-app .cc-calendar-event:hover{filter:brightness(.96)}
 #control-app .cc-native-stage{white-space:normal}
+
+
+/* Upcoming commitments belong to Agenda, not to the daily task sidebar. */
+#control-app .cc-agenda-upcoming{display:grid;gap:8px;margin:0 0 24px;min-width:0}
+#control-app .cc-agenda-upcoming h3{margin:0 0 5px}
+#control-app .cc-agenda-upcoming-row{display:grid;grid-template-columns:minmax(105px,155px) minmax(0,1fr) 12px;gap:12px;align-items:center;text-align:left;width:100%;min-width:0;padding:12px;background:#fff;color:#202934;border:1px solid #dfe3e8;border-left:4px solid #6d95c7;border-radius:8px;white-space:normal}
+#control-app .cc-agenda-upcoming-row[data-commitment=confirmed]{border-left-color:#4f9670}
+#control-app .cc-agenda-upcoming-row[data-commitment=provisional]{border-left-color:#c49b32}
+#control-app .cc-agenda-upcoming-row time{font-weight:700;color:#785d08;overflow-wrap:anywhere}
+#control-app .cc-agenda-upcoming-row time small,#control-app .cc-agenda-upcoming-detail small{display:block;color:#526174;font-size:12px;font-weight:400;margin-top:3px}
+#control-app .cc-agenda-upcoming-detail{min-width:0;overflow-wrap:anywhere}
+#control-app .cc-agenda-upcoming-arrow{color:#64748b;font-size:20px}
+#control-app .cc-agenda-upcoming>button.cc-neutral{justify-self:start}
+#control-app .cc-radar-tracked[hidden],#control-app .cc-radar-tracked[hidden].cc-radar-tracked{display:none!important}
+#control-app .cc-open-call-search{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px}
+#control-app .cc-open-call-search select{width:auto;min-width:100px;padding:8px 10px;background:#fff;color:#202934;border:1px solid #dfe3e8;border-radius:7px}
+#control-app .cc-call-deadline{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:20px;font-weight:800;color:#785d08;font-variant-numeric:tabular-nums;margin:0 0 6px}
+#control-app .cc-call-deadline small{font-size:12px;font-weight:600;color:#526174}
+#control-app .cc-call-deadline[data-urgency=soon],#control-app .cc-call-deadline[data-urgency=soon] small{color:#a52626}
+#control-app .cc-call-no-deadline{font-weight:700;color:#526174}
+@media(max-width:480px){#control-app .cc-agenda-upcoming-row{grid-template-columns:minmax(80px,100px) minmax(0,1fr) 8px;gap:8px;padding:10px}#control-app .cc-agenda-upcoming-row time{font-size:12px}}

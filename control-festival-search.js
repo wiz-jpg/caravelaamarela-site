@@ -8,17 +8,25 @@ export async function handleFestivalSearch(request,env,url){
  if(url.searchParams.get("status")==="1")
   return respond({ok:true,configured:!!secret,provider:"Brave Search API",
    operations:"read_only",requests_per_search:3});
+ const mode=url.searchParams.get("mode")||"festivals";
+ const openCalls=mode==="open_calls";
  const year=Number(url.searchParams.get("year")||2027);
  const artist=url.searchParams.get("artist")||"WILDCHAINS";
  const territory=url.searchParams.get("territory")||"PT";
- if(!Number.isInteger(year)||year<2026||year>2031||
-   !["WILDCHAINS","Devil of a Woman"].includes(artist)||
-   !["PT","ES","FR"].includes(territory))
+ if(!["festivals","open_calls"].includes(mode)||!Number.isInteger(year)||year<2026||year>2031||
+   !(openCalls?["Ambos"]:["WILDCHAINS","Devil of a Woman"]).includes(artist)||
+   !(openCalls?["EU","PT","ES","FR"]:["PT","ES","FR"]).includes(territory))
   return respond({ok:false,error:"invalid_search"},400);
  if(!secret)return respond({ok:false,error:"search_provider_not_configured"},503);
  const loc={PT:["Portugal","pt","pt"],ES:["España","es","es"],
-  FR:["France","fr","fr"]}[territory];
- const queries=artist==="WILDCHAINS"?
+  FR:["France","fr","fr"],EU:["Europe","","en"]}[territory];
+ const callQueries={
+  PT:["open call festival música bandas candidaturas rock","concurso bandas música inscrições festival","showcase música candidaturas artistas"],
+  ES:["convocatoria festival música bandas rock inscripciones","concurso bandas festival música convocatoria","showcase música convocatoria artistas"],
+  FR:["appel à candidatures festival musique groupes rock","tremplin groupes rock festival candidatures","showcase musique appel artistes"],
+  EU:["music festival open call rock alternative bands Europe artist applications","European music showcase festival artist application bands","music festival band contest call for artists Europe rock blues"]
+ };
+ const queries=openCalls?callQueries[territory].map(q=>q+" "+year):artist==="WILDCHAINS"?
   ["festival rock hard rock bandas "+loc[0]+" "+year,
    "festival rock alternativo grupos emergentes "+loc[0]+" "+year,
    "festival metal rock oportunidades artistas "+loc[0]+" "+year]:
@@ -29,7 +37,7 @@ export async function handleFestivalSearch(request,env,url){
   const target=new URL("https://api.search.brave.com/res/v1/web/search");
   target.searchParams.set("q",q);
   target.searchParams.set("count","12");
-  target.searchParams.set("country",loc[1]);
+  if(loc[1])target.searchParams.set("country",loc[1]);
   target.searchParams.set("search_lang",loc[2]);
   target.searchParams.set("safesearch","strict");
   const res=await fetch(target,{headers:{
@@ -44,7 +52,8 @@ export async function handleFestivalSearch(request,env,url){
    const title=String(item.title||"").replace(/<[^>]+>/g," ").slice(0,170);
    const description=String(item.description||"").replace(/<[^>]+>/g," ").slice(0,350);
    if(!/festival|fest|blues|rock|metal|showcase/i.test(title+" "+description))return null;
-   if(/rock in rio|nos alive|primavera sound|edp cool jazz/i.test(title))return null;
+   if(openCalls&&!/open.?call|applicat|call for|convocatoria|candidatur|inscriç|inscripci|appel|tremplin|concurso|contest/i.test(title+" "+description))return null;
+   if(!openCalls&&/rock in rio|nos alive|primavera sound|edp cool jazz/i.test(title))return null;
    return {title,description,url:link,source_host:new URL(link).hostname,
     year,territory,genre_query:q,artist,status:"lead_unverified",official:false};
   }).filter(Boolean);
@@ -60,3 +69,4 @@ export async function handleFestivalSearch(request,env,url){
   queries_succeeded:successes.length,queries_requested:queries.length,
   items:[...unique.values()].slice(0,24)});
 }
+

@@ -12,19 +12,18 @@ const states={action:"A fazer",decision:"A decidir",waiting:"A aguardar",upcomin
 const workspace=mk("section",undefined,"cc-workspace-today"),bar=mk("div",undefined,"cc-work-top"),title=mk("div");
 const refreshButton=button("Atualizar dados",()=>void manualRefresh(),"cc-neutral");
 const topActions=mk("div",undefined,"cc-work-row-actions");
-topActions.append(refreshButton);title.append(mk("h2","Trabalho da agência"),mk("p","O que precisa de atenção e os próximos compromissos.","cc-lead"));
+topActions.append(refreshButton);title.append(mk("h2","Trabalho da agência"),mk("p","O que precisa de atenção.","cc-lead"));
 bar.append(title,topActions);
-const counts=mk("div",undefined,"cc-overview-areas"),list=mk("div",undefined,"cc-work-list"),notice=mk("p","A consultar os registos…","cc-work-notice"),calendar=mk("section",undefined,"cc-overview-calendar");
+const counts=mk("div",undefined,"cc-overview-areas"),list=mk("div",undefined,"cc-work-list"),notice=mk("p","A consultar os registos…","cc-work-notice");
 notice.setAttribute("role","status");const health=mk("p","Sincronizações por verificar","cc-work-sync-status");health.setAttribute("role","status");
 const follow=mk("section",undefined,"cc-overview-follow");
 const waitingPanel=mk("section",undefined,"cc-overview-waiting");
-const changesPanel=mk("section",undefined,"cc-overview-changes");
 const summaries=mk("details",undefined,"cc-work-details");summaries.append(mk("summary","Resumo e indicadores"),counts);
 const shortcuts=mk("div",undefined,"cc-work-row-actions cc-daily-shortcuts");
 shortcuts.append(button("Open calls",()=>window.CaravelaControlApp?.openView("opportunities")),button("Sítios a contactar",()=>{window.CaravelaControlApp?.openView("booking");window.dispatchEvent(new CustomEvent("caravela-booking-phase",{detail:{phase:"contact"}}))}));
-const columns=mk("div",undefined,"cc-home-columns"),primary=mk("div",undefined,"cc-home-primary"),secondary=mk("aside",undefined,"cc-home-secondary");
-primary.append(list,waitingPanel,follow);secondary.append(calendar,changesPanel);columns.append(primary,secondary);
-workspace.append(bar,health,shortcuts,notice,columns,summaries);
+const primary=mk("div",undefined,"cc-home-primary");
+primary.append(list,waitingPanel,follow);
+workspace.append(bar,health,shortcuts,notice,primary,summaries);
 root.querySelector(".cc-panel-head")?.after(workspace);
 const details=mk("details",undefined,"cc-work-details");details.append(mk("summary","Histórico e planeamento detalhado"));
 details.addEventListener("toggle",()=>{if(details.open)window.dispatchEvent(new Event("caravela-legacy-home-open"))});
@@ -32,7 +31,7 @@ for(const child of [...root.children])if(child!==workspace&&!child.matches(".cc-
 root.append(details);
 const modal=mk("dialog",undefined,"cc-work-dialog");app.append(modal);
 let data={},mail={},unavailable=[],loading=false,dirty=false,epoch=0,editorBusy=false,loaded=false,lastLoaded=0,refreshing=false;
-let expanded=false,showHistory=false,filter="focus",artistFilter="all",query="",recentChanges=[],compared=false;
+let expanded=false,showHistory=false,filter="focus",artistFilter="all",query="";
 function matchesArtist(row){const s=String(row.artist||"").toLowerCase();if(artistFilter==="all")return true;if(artistFilter==="agency")return !s||s==="caravela amarela";if(artistFilter==="other")return !!s&&!/wildchains|devil of a woman|ambos|caravela amarela/.test(s);return s==="ambos"||s.includes(artistFilter)}
 let syncEpoch=0;
 const refreshResult=mk("p","","cc-work-notice");refreshResult.setAttribute("role","status");health.after(refreshResult);
@@ -109,7 +108,7 @@ function info(r){
  actions.append(button("Editar detalhes",()=>{modal.close();edit(r)}),button("Fechar",()=>modal.close()));body.append(actions);modal.append(body);if(!modal.open)modal.showModal();
 }
 function render(){
- counts.replaceChildren();calendar.replaceChildren();list.replaceChildren();follow.replaceChildren();waitingPanel.replaceChildren();changesPanel.replaceChildren();
+ counts.replaceChildren();list.replaceChildren();follow.replaceChildren();waitingPanel.replaceChildren();
  if(!loaded)return;
  const overview=model.overview(data,today(),mail,unavailable);
  counts.append(mk("h3","Resumo da agência","cc-overview-section-title"));
@@ -120,13 +119,6 @@ function render(){
   const info=mk("div");info.append(mk("strong",a.title),mk("p",a.summary),mk("small",a.detail));
   b.append(info,mk("span","›","cc-overview-arrow"));counts.append(b);
  }
- const heading=mk("div",undefined,"cc-overview-heading");heading.append(mk("h3","Próximos compromissos"),button("Agenda",()=>window.CaravelaControlApp?.openView("agenda")));calendar.append(heading);
- const events=overview.upcoming.filter(matchesArtist);
- for(const item of events.slice(0,5)){
-  const b=button("",()=>window.CaravelaFriendly?window.CaravelaFriendly.open(item.kind,item.record,{source:()=>openSource(item)}):openSource(item),"cc-overview-event");
-  b.append(mk("time",item.date.split("-").reverse().join("/")),mk("div",item.title+(item.artist?" · "+item.artist:"")+(item.label?" · "+item.label:"")),mk("span","›"));calendar.append(b);
- }
- if(!events.length)calendar.append(mk("p","Sem compromissos futuros registados.","cc-work-empty"));
  const focusHead=mk("div",undefined,"cc-overview-heading");focusHead.append(mk("h3","A fazer e decidir"),mk("small",overview.focus.length+" ações registadas"));list.append(focusHead);
  const filters=mk("div",undefined,"cc-work-filters");
  for(const [key,label,n] of [["focus","A fazer",overview.focus.length],["waiting","Follow-up",overview.waiting.length],["planned","Planeado",overview.planned.length],["all","Tudo",overview.all.filter(x=>x.bucket!=="done").length]]){const b=button(label+" · "+n,()=>{filter=key;expanded=false;showHistory=false;render()});b.setAttribute("aria-pressed",String(filter===key));filters.append(b)}
@@ -167,13 +159,6 @@ function render(){
    row.append(body,taskActions(r));waitingPanel.append(row);
   }
  }
- const ch=mk("div",undefined,"cc-overview-heading");ch.append(mk("h3",compared?"Alterações desde a última consulta":"Atualizações dos últimos 7 dias"));changesPanel.append(ch);
- const changed=recentChanges.filter(matchesArtist);
- for(const r of changed.slice(0,6)){
-  const row=button("",()=>window.CaravelaFriendly?window.CaravelaFriendly.open(r.kind,r.record,{edit:r.kind==="work_items"?()=>edit({...r.record,kind:"work_items",overlay:r.record}):undefined,source:()=>openSource(r)}):r.kind==="work_items"?edit({...r.record,kind:"work_items",overlay:r.record}):openSource(r),"cc-overview-event");
-  row.append(mk("div",r.title+" · "+r.change),mk("small",fmtTime(r.updated_ms)));changesPanel.append(row);
- }
- if(!changed.length)changesPanel.append(mk("p",unavailable.length?"Verificação parcial; consulta as áreas indisponíveis.":"Sem alterações detetadas nos registos consultados.","cc-work-empty"));
  const pending=mail.counts?.pending;
  if(mail.ok&&pending){follow.append(button("Respostas recentes por verificar ("+pending+")",()=>{window.CaravelaControlApp?.openView("contacts");window.CaravelaPracticalUI?.showContacts("mail")}))}
  else if(!mail.ok)follow.append(button("Correspondência por consultar",()=>{window.CaravelaControlApp?.openView("contacts");window.CaravelaPracticalUI?.showContacts("mail")}));
@@ -193,7 +178,7 @@ async function load(force=false){
    try{if(r.status!=="fulfilled"||!r.value.ok)throw Error();const v=await r.value.json();if(!v.ok)throw Error();if(k==="mail")mail=v;else next[k]=k==="partnerships"?v.partners||[]:v.records||[]}
    catch{failed.push(k);if(k==="mail")mail={};else next[k]=data[k]||[]}
   }
-  if(gen!==epoch)return;compared=loaded;recentChanges=model.changes(loaded?data:null,next,Date.now(),failed);data=next;unavailable=failed;loaded=true;lastLoaded=Date.now();
+  if(gen!==epoch)return;data=next;unavailable=failed;loaded=true;lastLoaded=Date.now();
   notice.textContent=unavailable.length?"Algumas áreas não estão disponíveis nesta sessão.":"";render();
  }catch{if(gen===epoch)notice.textContent="Não foi possível consultar a lista de trabalho."}
  finally{loading=false;if(dirty){dirty=false;void load(true)}}
@@ -279,7 +264,7 @@ function syncNav(view){
 window.addEventListener("caravela-control-view-opened",e=>{syncNav(e.detail?.view);if(e.detail?.view==="dashboard")void load()});
 window.addEventListener("caravela-control-authenticated",()=>{syncNav("dashboard");void load()});
 for(const event of ["caravela-control-booking-updated","caravela-control-contacts-updated","caravela-control-agenda-updated","caravela-control-bridge-updated","caravela-control-campaign-updated"])window.addEventListener(event,()=>{lastLoaded=0;void load(true)});
-window.addEventListener("caravela-control-signed-out",()=>{epoch++;data={};mail={};unavailable=[];loaded=false;lastLoaded=0;recentChanges=[];compared=false;refreshResult.textContent="";expanded=false;showHistory=false;filter="focus";artistFilter="all";query="";syncEpoch++;health.dataset.state="attention";health.textContent="Sessão terminada";modal.close();menu.close();render()});
+window.addEventListener("caravela-control-signed-out",()=>{epoch++;data={};mail={};unavailable=[];loaded=false;lastLoaded=0;refreshResult.textContent="";expanded=false;showHistory=false;filter="focus";artistFilter="all";query="";syncEpoch++;health.dataset.state="attention";health.textContent="Sessão terminada";modal.close();menu.close();render()});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!root.hidden)void load()});
 // No timer-driven data refresh. Opening the dashboard or returning to the tab
 // refreshes data if the local snapshot is more than five minutes old.

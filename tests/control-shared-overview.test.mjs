@@ -12,7 +12,8 @@ test("shared overview counts registered work, not past concerts or rejected prop
  {id:"e",stage:"research",contact_name:"Prospect",subject:"2027"}],finance:[{id:"f",status:"due",type:"income"},{id:"g",status:"settled",type:"expense"}]};
  const r=overview(data,"2026-12-11",{ok:true,counts:{pending:3,attention:4}});
  assert.equal(r.areas.find(x=>x.key==="booking").summary,"1 em curso · 1 confirmados");
- assert.equal(r.areas.find(x=>x.key==="finance").summary,"1 a receber · 0 a pagar");
+ assert.equal(r.areas.some(x=>x.key==="finance"),false,"Financial work belongs only in Finanças");
+ assert.equal(r.all.some(x=>x.kind==="finance"),false);
  assert.equal(r.upcoming.length,1);assert.equal(r.upcoming[0].title,"Future");
  assert.equal(r.focus.some(x=>x.record?.id==="e"),false);
  assert.equal(overview(data,"2026-12-11",{},["booking"]).areas[0].summary,"Por consultar");

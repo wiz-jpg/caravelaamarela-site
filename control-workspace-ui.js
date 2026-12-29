@@ -8,7 +8,7 @@ const button=(text,fn,cls="cc-neutral")=>{const b=mk("button",text,cls);b.type="
 const today=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Lisbon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const labels={booking:"Booking",agenda:"Agenda",finance:"Finanças",press_plans:"Imprensa",opportunities:"Oportunidades",contacts:"Rede",partnerships:"Parcerias",work_items:"Tarefa",campaigns:"Campanha de booking",mail:"Email"};
 const views={booking:"booking",agenda:"agenda",finance:"finance",press_plans:"press",opportunities:"opportunities",contacts:"other-contacts",partnerships:"partnerships",campaigns:"booking",mail:"contacts"};
-const states={action:"A fazer",decision:"A decidir",waiting:"A aguardar",ongoing:"On going",upcoming:"Planeado",done:"Concluído",cancelled:"Cancelado"};
+const states={action:"A fazer",decision:"A decidir",waiting:"Follow-up",ongoing:"On going",upcoming:"Planeado",done:"Concluído",cancelled:"Cancelado"};
 const workspace=mk("section",undefined,"cc-workspace-today"),bar=mk("div",undefined,"cc-work-top"),title=mk("div");
 const refreshButton=button("Atualizar dados",()=>void manualRefresh(),"cc-neutral");
 const topActions=mk("div",undefined,"cc-work-row-actions");
@@ -17,12 +17,11 @@ bar.append(title,topActions);
 const counts=mk("div",undefined,"cc-overview-areas"),list=mk("div",undefined,"cc-work-list"),notice=mk("p","A consultar os registos…","cc-work-notice");
 notice.setAttribute("role","status");const health=mk("p","Sincronizações por verificar","cc-work-sync-status");health.setAttribute("role","status");
 const follow=mk("section",undefined,"cc-overview-follow");
-const waitingPanel=mk("section",undefined,"cc-overview-waiting");
 const summaries=mk("details",undefined,"cc-work-details");summaries.append(mk("summary","Resumo e indicadores"),counts);
 const shortcuts=mk("div",undefined,"cc-work-row-actions cc-daily-shortcuts");
 shortcuts.append(button("Open calls",()=>window.CaravelaControlApp?.openView("opportunities")),button("Sítios a contactar",()=>{window.CaravelaControlApp?.openView("booking");window.dispatchEvent(new CustomEvent("caravela-booking-phase",{detail:{phase:"contact"}}))}));
 const primary=mk("div",undefined,"cc-home-primary");
-primary.append(list,waitingPanel,follow);
+primary.append(list,follow);
 workspace.append(bar,health,shortcuts,notice,primary,summaries);
 root.querySelector(".cc-panel-head")?.after(workspace);
 const details=mk("details",undefined,"cc-work-details");details.append(mk("summary","Histórico e planeamento detalhado"));
@@ -30,7 +29,7 @@ details.addEventListener("toggle",()=>{if(details.open)window.dispatchEvent(new 
 for(const child of [...root.children])if(child!==workspace&&!child.matches(".cc-panel-head"))details.append(child);
 root.append(details);
 const modal=mk("dialog",undefined,"cc-work-dialog");app.append(modal);
-let data={},mail={},unavailable=[],loading=false,dirty=false,epoch=0,editorBusy=false,loaded=false,lastLoaded=0,refreshing=false;
+let data={},mail={},unavailable=[],loading=false,dirty=false,epoch=0,editorBusy=false,loaded=false,lastLoaded=0,refreshing=false,renderedDay="";
 let expanded=false,showHistory=false,filter="focus",artistFilter="all",query="";
 function matchesArtist(row){const s=String(row.artist||"").toLowerCase();if(artistFilter==="all")return true;if(artistFilter==="agency")return !s||s==="caravela amarela";if(artistFilter==="other")return !!s&&!/wildchains|devil of a woman|ambos|caravela amarela/.test(s);return s==="ambos"||s.includes(artistFilter)}
 let syncEpoch=0;
@@ -112,9 +111,10 @@ function info(r){
  actions.append(button("Editar detalhes",()=>{modal.close();edit(r)}),button("Fechar",()=>modal.close()));body.append(actions);modal.append(body);if(!modal.open)modal.showModal();
 }
 function render(){
- counts.replaceChildren();list.replaceChildren();follow.replaceChildren();waitingPanel.replaceChildren();
+ counts.replaceChildren();list.replaceChildren();follow.replaceChildren();
  if(!loaded)return;
- const overview=model.overview(data,today(),mail,unavailable);
+ const day=today();renderedDay=day;
+ const overview=model.overview(data,day,mail,unavailable);
  counts.append(mk("h3","Resumo da agência","cc-overview-section-title"));
  for(const a of overview.areas){
   const view=views[a.key]||a.key;
@@ -123,7 +123,9 @@ function render(){
   const info=mk("div");info.append(mk("strong",a.title),mk("p",a.summary),mk("small",a.detail));
   b.append(info,mk("span","›","cc-overview-arrow"));counts.append(b);
  }
- const focusHead=mk("div",undefined,"cc-overview-heading");focusHead.append(mk("h3","A fazer e decidir"),mk("small",overview.focus.length+" ações registadas"));list.append(focusHead);
+ const focusHead=mk("div",undefined,"cc-overview-heading");
+ const sectionInfo={focus:["A fazer e decidir",overview.focus.length],waiting:["Follow-up",overview.waiting.length],ongoing:["On going",overview.ongoing.length],planned:["Planeado",overview.planned.length],all:["Tudo",overview.all.filter(x=>showHistory||x.bucket!=="done").length]};
+ const [sectionTitle,sectionCount]=sectionInfo[filter]||sectionInfo.focus;focusHead.append(mk("h3",sectionTitle),mk("small",sectionCount+" registos"));list.append(focusHead);
  const filters=mk("div",undefined,"cc-work-filters");
  for(const [key,label,n] of [["focus","A fazer",overview.focus.length],["waiting","Follow-up",overview.waiting.length],["ongoing","On going",overview.ongoing.length],["planned","Planeado",overview.planned.length],["all","Tudo",overview.all.filter(x=>x.bucket!=="done").length]]){const b=button(label+" · "+n,()=>{filter=key;expanded=false;showHistory=false;render()});b.setAttribute("aria-pressed",String(filter===key));filters.append(b)}
  const projectSelect=mk("select");projectSelect.setAttribute("aria-label","Filtrar por artista");
@@ -144,7 +146,16 @@ function render(){
  const context=r.members?.length>1?"":r.notes||r.record?.notes||r.record?.conditions||"";
  if(context)top.append(mk("p",context.length>230?context.slice(0,227)+"…":context,"cc-task-context"));
  top.append(mk("p","Próximo passo: "+r.next_step,"cc-task-next"));
-  if(r.due_date)top.append(mk("small",(r.overdue?"Revisão vencida · ":"Rever · ")+r.due_date));
+  if(r.kind==="opportunities"&&r.record){
+   const o=r.record,fmt=d=>d.split("-").reverse().join("/");
+   if(o.status==="submitted"){
+    top.append(mk("small","Candidatura submetida · aguardar resultados","cc-call-home-status"));
+    if(r.due_date)top.append(mk("small",(r.overdue?"Resultados por rever · ":"Rever resultados · ")+fmt(r.due_date)));
+   }else{
+    top.append(mk("strong",o.deadline?(o.deadline===day?"Candidatura fecha hoje · ":"Prazo de candidatura · ")+fmt(o.deadline):"Prazo de candidatura por confirmar","cc-call-home-status"));
+    if(r.due_date&&r.due_date!==o.deadline)top.append(mk("small",(r.overdue?"Revisão interna pendente · ":"Rever · ")+fmt(r.due_date)));
+   }
+  }else if(r.due_date)top.append(mk("small",(r.overdue?"Revisão vencida · ":"Rever · ")+r.due_date));
   else if(expanded)top.append(mk("small",states[r.bucket]||"Em acompanhamento"));
   const controls=taskActions(r);
   article.append(top,controls);list.append(article);
@@ -154,16 +165,6 @@ function render(){
  if(selected.length>6)more.append(button(expanded?"Mostrar menos":"Ver todos ("+selected.length+")",()=>{expanded=!expanded;render()}));
  if(filter==="all")more.append(button(showHistory?"Ocultar tratados":"Incluir tratados",()=>{showHistory=!showHistory;expanded=true;render()}));
  list.append(more);
- const waits=overview.waiting.filter(matchesArtist);
- waitingPanel.hidden=filter==="waiting"||!waits.length;
- if(!waitingPanel.hidden){
-  const head=mk("div",undefined,"cc-overview-heading");head.append(mk("h3","A aguardar"),button("Ver todos",()=>{filter="waiting";expanded=true;render();list.scrollIntoView({block:"start"})}));waitingPanel.append(head);
-  for(const r of waits.slice(0,3)){
-   const row=mk("div",undefined,"cc-work-row");row.dataset.state="waiting";
-   const body=mk("div",undefined,"cc-work-row-main");body.append(mk("strong",r.title),mk("p",r.next_step),mk("small",r.due_date?"Rever em "+r.due_date:"Sem data de revisão"));if(r.kind==="booking"&&r.record)body.append(proposalList(r));
-   row.append(body,taskActions(r));waitingPanel.append(row);
-  }
- }
  const pending=mail.counts?.pending;
  if(mail.ok&&pending){follow.append(button("Respostas recentes por verificar ("+pending+")",()=>{window.CaravelaControlApp?.openView("contacts");window.CaravelaPracticalUI?.showContacts("mail")}))}
  else if(!mail.ok)follow.append(button("Correspondência por consultar",()=>{window.CaravelaControlApp?.openView("contacts");window.CaravelaPracticalUI?.showContacts("mail")}));
@@ -171,7 +172,7 @@ function render(){
 async function load(force=false){
  if(!window.CaravelaControlSession?.authenticated||root.hidden)return;
  if(loading){if(force)dirty=true;return}
- if(!force&&loaded&&Date.now()-lastLoaded<5*60000)return;
+ if(!force&&loaded&&Date.now()-lastLoaded<5*60000){reclassifyDate();return;}
  const gen=epoch;loading=true;notice.textContent="A consultar prioridades…";void refreshHealth();
  try{
   const t=window.CaravelaNativeTransport,kinds=["booking","agenda","finance","opportunities","press_plans","contacts","work_items","campaigns"];
@@ -269,10 +270,11 @@ function syncNav(view){
 }
 window.addEventListener("caravela-control-view-opened",e=>{syncNav(e.detail?.view);if(e.detail?.view==="dashboard")void load()});
 window.addEventListener("caravela-control-authenticated",()=>{syncNav("dashboard");void load()});
-for(const event of ["caravela-control-booking-updated","caravela-control-contacts-updated","caravela-control-agenda-updated","caravela-control-bridge-updated","caravela-control-campaign-updated"])window.addEventListener(event,()=>{lastLoaded=0;void load(true)});
+for(const event of ["caravela-control-booking-updated","caravela-control-contacts-updated","caravela-control-agenda-updated","caravela-control-bridge-updated","caravela-control-campaign-updated","caravela-control-opportunities-updated"])window.addEventListener(event,()=>{lastLoaded=0;void load(true)});
 window.addEventListener("caravela-control-signed-out",()=>{epoch++;data={};mail={};unavailable=[];loaded=false;lastLoaded=0;refreshResult.textContent="";expanded=false;showHistory=false;filter="focus";artistFilter="all";query="";syncEpoch++;health.dataset.state="attention";health.textContent="Sessão terminada";modal.close();menu.close();render()});
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!root.hidden)void load()});
-// No timer-driven data refresh. Opening the dashboard or returning to the tab
-// refreshes data if the local snapshot is more than five minutes old.
+function reclassifyDate(){if(loaded&&!document.hidden&&!root.hidden&&renderedDay!==today())render()}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!root.hidden){reclassifyDate();void load()}});
+// Local date rollover only: no API, mail or background search is triggered.
+setInterval(reclassifyDate,60000);
 })();
 

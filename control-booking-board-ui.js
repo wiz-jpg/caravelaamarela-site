@@ -20,7 +20,7 @@
  const refresh=el("button","Recarregar dados","cc-neutral");refresh.type="button";
  refresh.hidden=true;
  const modeBar=el("div",undefined,"cc-phase-tabs");modeBar.setAttribute("role","group");modeBar.setAttribute("aria-label","Fase do booking");
- const modes=[["contact","Por contactar"],["followup","Follow-up"],["waiting","A aguardar resposta"],["ongoing","On going"],["confirmed","Confirmados"],["campaigns","Campanhas"],["planning","Histórico"],["search","Pesquisar festivais"]];
+ const modes=[["contact","Por contactar"],["followup","Follow-up"],["ongoing","On going"],["confirmed","Confirmados"],["campaigns","Campanhas"],["planning","Histórico"],["search","Pesquisar festivais"]];
  let mode="ongoing",operationalByKey=new Map();
  const modeButtons=new Map();
  for(const [key,label] of modes){const button=el("button",label,"cc-neutral");button.type="button";
@@ -295,7 +295,7 @@
     if(fold)section.addEventListener("toggle",()=>{if(section.open)draw()});
     else draw();
   }
-  if(["ongoing","waiting","followup"].includes(mode)){
+  if(["ongoing","followup"].includes(mode)){
     // Native records are genuine work, including motoclubes and uncategorized
     // events. Historical leads remain separately available for verification.
     const model=window.CaravelaWorkModel,stamp=today();
@@ -330,11 +330,10 @@
     const negotiations=groups.filter(g=>negotiating(g)&&!follow(g));
     const followups=groups.filter(follow);
     if(mode==="ongoing"){showRows(body,"Logística e detalhes pendentes",logistical);showRows(body,"Negociações em curso",negotiations.flat());}
-    if(mode==="waiting")showRows(body,"A aguardar resposta sem data",followups.filter(g=>!scheduled(g)).flat());
     if(mode==="followup"){
       showRows(body,"Contactos a acompanhar agora",followups.filter(urgent).flat());
       showRows(body,"Follow-up planeado",followups.filter(g=>!urgent(g)&&scheduled(g)).flat());
-      showRows(body,"Contactos sem data de seguimento",followups.filter(g=>!scheduled(g)).flat(),{fold:true});
+      showRows(body,"Contactos sem data de seguimento",followups.filter(g=>!scheduled(g)).flat());
       for(const [kind,label,group] of allGroups)if(matchesType(kind))showRows(body,label+" · histórico a rever",itemsIn(group,["ongoing"]).filter(x=>!x.item.record),{fold:true});
     }
   }
@@ -555,8 +554,9 @@
  years.onchange=render;artist.onchange=render;typeFilter.onchange=render;query.oninput=render;refresh.onclick=()=>void load();
  create.onclick=()=>emit("caravela-board-create-booking",{booking_year:years.value});
  window.addEventListener("caravela-booking-phase",e=>{
-  if(!modeButtons.has(e.detail?.phase))return;
-  mode=e.detail.phase;query.value="";typeFilter.value="all";render();
+  const phase=e.detail?.phase==="waiting"?"followup":e.detail?.phase;
+  if(!modeButtons.has(phase))return;
+  mode=phase;query.value="";typeFilter.value="all";render();
  });
  window.addEventListener("caravela-control-view-opened",e=>{if(e.detail?.view==="booking")void load()});
  window.addEventListener("caravela-control-token-ready",()=>{if(!view.hidden)void load()});

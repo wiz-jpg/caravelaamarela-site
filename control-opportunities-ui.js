@@ -63,7 +63,7 @@
  const editShell=mk("div",undefined,"cc-radar-editor");editShell.hidden=true;
  box.append(tracked,submitted,discovery,expired,inactive,sources,editShell);
  view.querySelector(".cc-panel-head")?.after(box);
- let rows=[],busy=false,ready=false,loadEpoch=0,searchEpoch=0,searching=false,leads=[];
+ let rows=[],busy=false,ready=false,loadEpoch=0,searchEpoch=0,searching=false,leads=[],renderedDay="";
  const search=()=>query.value.trim().toLocaleLowerCase("pt-PT");
  const includes=(s,q)=>!q||s.toLocaleLowerCase("pt-PT").includes(q);
  function externalLink(url,label){
@@ -89,7 +89,7 @@
   const filtered=rows.filter(r=>includes([r.title,r.provider,r.artist,r.country,r.next_step,
     r.status,r.notes,r.eligibility_note].join(" "),q));
   const model=window.CaravelaWorkModel;if(!model)return;
-  const day=stamp(),bucket=r=>model.opportunityBucket(r,day);
+  const day=stamp(),bucket=r=>model.opportunityBucket(r,day);renderedDay=day;
   const sorted=filtered.sort(model.compareOpportunityDeadlines);
   const lists={active:trackedList,submitted:submittedList,expired:expiredList,history:inactiveList};
   const counts={active:0,submitted:0,expired:0,history:0};
@@ -105,14 +105,15 @@
     card.append(due);
    }else card.append(mk("small","Prazo por confirmar","cc-call-no-deadline"));
    card.append(mk("strong",row.title),mk("small",row.provider+" · "+(kindLabels[row.kind]||row.kind)));
-   card.append(mk("span",states[row.status]||row.status,"cc-radar-state"));
+   card.append(mk("span",group==="expired"?"Expirada / encerrada":states[row.status]||row.status,"cc-radar-state"));
    if(row.artist)card.append(mk("small","Artista: "+row.artist));
-   if(row.review_date)card.append(mk("small","Rever: "+row.review_date));
+   if(row.review_date&&["active","submitted"].includes(group))card.append(mk("small",(group==="submitted"?"Rever resultados: ":"Revisão interna: ")+row.review_date.split("-").reverse().join("/")));
    if(openRecords.includes(row))card.append(mk("small","Abertura verificada em: "+row.open_verified_on));
    else if(group==="submitted")card.append(mk("small","Acompanhar decisão"));
    else if(group==="active")card.append(mk("small","Abertura por verificar · consultar fonte"));
    else if(group==="expired"&&row.availability==="closed_verified")card.append(mk("small","Encerramento confirmado na fonte"));
-   card.append(mk("p",row.next_step,"cc-lead"));
+   if(group==="active"||group==="submitted")card.append(mk("p",row.next_step,"cc-lead"));
+   else if(group==="expired")card.append(mk("small","Prazo encerrado · consultar histórico em Info."));
    const acts=mk("div",undefined,"cc-radar-actions");acts.append(externalLink(row.source_url,"Consultar fonte"));
    const button=mk("button","Info","cc-neutral");button.type="button";
    button.onclick=()=>window.CaravelaFriendly?window.CaravelaFriendly.open("opportunities",row,{edit:()=>edit(row)}):edit(row);acts.append(button);card.append(acts);
@@ -214,7 +215,7 @@
     const response=await t.request("opportunities",entry.revision?"PATCH":"POST",record);
     const data=await response.json();
     if(!response.ok||!data.ok)throw Error(data.error||"Registo rejeitado");
-    editShell.hidden=true;editShell.replaceChildren();await load();
+    editShell.hidden=true;editShell.replaceChildren();window.dispatchEvent(new Event("caravela-control-opportunities-updated"));await load();
    }catch(e){notice.textContent="Erro: "+e.message}
    finally{busy=false;save.disabled=false}
   };
@@ -236,6 +237,9 @@
  window.addEventListener("caravela-control-view-opened",e=>{if(e.detail?.view==="opportunities")void load()});
  window.addEventListener("caravela-control-token-ready",()=>void load());
  window.addEventListener("caravela-control-authenticated",()=>void load());
+ // Reclassify cached records at midnight in Lisbon; never initiate searches or reads on this timer.
+ function reclassifyDate(){if(ready&&!document.hidden&&!view.hidden&&renderedDay!==stamp())render()}
+ setInterval(reclassifyDate,60000);document.addEventListener("visibilitychange",reclassifyDate);
  window.addEventListener("caravela-control-signed-out",()=>{loadEpoch++;searchEpoch++;searching=false;reload.disabled=false;rows=[];leads=[];ready=false;discovery.hidden=true;discoveryList.replaceChildren();editShell.hidden=true;editShell.replaceChildren();render();status.textContent="Sessão terminada";});
  render();
 })();

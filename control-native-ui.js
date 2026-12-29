@@ -1241,14 +1241,7 @@ dashboardPanel.innerHTML='<div class="cc-native-head"><div><h2>Trabalho diário<
  '<div id="cc-native-dash-body" class="cc-native-list"><p class="cc-lead">A consultar tarefas...</p></div>';
 (dashboard.querySelector(".cc-panel-head")||dashboard.lastElementChild).after(dashboardPanel);
 $("cc-native-dash-open").onclick=()=>window.CaravelaControlApp?.openView("booking");
-let partnerTasks=[],financeTasks=[];
-async function loadFinanceTasks(){
- try{
-  const response=await api("finance","GET");
-  const body=await response.json();
-  if(response.ok&&body.ok){financeTasks=body.records||[];renderDashboard()}
- }catch{}
-}
+let partnerTasks=[];
 async function loadPartnerTasks(){
  try{
   if(!window.CaravelaPartnershipTransport)return;
@@ -1651,13 +1644,10 @@ function renderDashboard(){
  // Supporting work stays below the four booking queues, not mixed with prospecting.
  const pendingPartner=partnerTasks.filter(x=>
    ["contact_reported","sent_verified","reply_reported","negotiating","draft"].includes(x.stage));
- const pendingFinance=financeTasks.filter(x=>x.status==="due"&&!["settled","cancelled"].includes(x.status));
  const secondary=make("div",undefined,"cc-home-secondary");
  const summary=[
   {title:"Parcerias pendentes",count:pendingPartner.length,view:"partnerships",
     detail:"Propostas e conversas que ainda precisam de resolução"},
-  {title:"Pagamentos a tratar",count:pendingFinance.length,view:"finance",
-    detail:"Apenas movimentos financeiros lançados na plataforma"},
   {title:"Datas confirmadas",count:confirmed.filter(x=>x.stage==="confirmed").length,view:"booking",
     detail:"Concertos registados como confirmados com evidência"},
   {title:"Negociações em curso",count:live.filter(x=>["negotiating","reply_reported","sent_verified","contact_reported"].includes(x.stage)).length,view:"booking",
@@ -1670,7 +1660,7 @@ function renderDashboard(){
  }
  const supporting=make("details",undefined,"cc-archive-toggle cc-home-support");
  supporting.append(make("summary","Outras áreas · "+pendingPartner.length+
-   " parcerias · "+pendingFinance.length+" pagamentos por tratar"),secondary);
+   " parcerias"),secondary);
  const preparation=[];
  for(const item of live.filter(x=>x.stage==="confirmed"&&/^\d{4}-\d{2}-\d{2}$/.test(x.event_date||""))){
   const dueFor=offset=>nextBusinessDay(item.event_date,-offset);
@@ -1805,11 +1795,11 @@ function onOpened(event){
  if(view==="contacts"||view==="booking"){
   loadArchive();load(view==="contacts"?"contacts":"booking");if(view==="contacts")void load("booking");
   if(view==="booking")renderHistory();
- } else if(view==="dashboard"){loadArchive();load("contacts");load("booking");void loadPartnerTasks();void loadFinanceTasks()}
+ } else if(view==="dashboard"){loadArchive();load("contacts");load("booking");void loadPartnerTasks()}
 }
 window.addEventListener("caravela-control-view-opened",onOpened);
 window.addEventListener("caravela-control-token-ready",()=>{
- loadArchive();load("contacts");load("booking");void loadPartnerTasks();void loadFinanceTasks();
+ loadArchive();load("contacts");load("booking");void loadPartnerTasks();
 });
 window.addEventListener("caravela-control-booking-updated",()=>{void load("booking")});
 window.addEventListener("caravela-control-contacts-updated",()=>{

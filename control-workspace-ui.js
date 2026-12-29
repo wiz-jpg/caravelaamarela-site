@@ -175,7 +175,7 @@ async function load(force=false){
  if(!force&&loaded&&Date.now()-lastLoaded<5*60000){reclassifyDate();return;}
  const gen=epoch;loading=true;notice.textContent="A consultar prioridades…";void refreshHealth();
  try{
-  const t=window.CaravelaNativeTransport,kinds=["booking","agenda","finance","opportunities","press_plans","contacts","work_items","campaigns"];
+  const t=window.CaravelaNativeTransport,kinds=["booking","agenda","opportunities","press_plans","contacts","work_items","campaigns"];
   const results=await Promise.allSettled([...kinds.map(k=>t.request(k)),window.CaravelaPartnershipTransport.request("GET"),window.CaravelaMailReviewTasks.list("active",0)]);
   if(gen!==epoch)return;
   const failed=[];const next={};
@@ -190,6 +190,7 @@ async function load(force=false){
  finally{loading=false;if(dirty){dirty=false;void load(true)}}
 }
 function edit(r,intent=""){
+ const finance=model.isFinancialWork(r)||r.financeReview===true;
  if(!window.CaravelaControlSession?.authenticated||editorBusy)return;
  modal.replaceChildren();const form=mk("form",undefined,"cc-work-form");form.append(mk("h2",intent==="done"?"Concluir ação":intent==="waiting"?"Passar para follow-up":intent==="ongoing"?"Acompanhamento on going":intent==="cancelled"?"Cancelar ação":r.title?"Próximo passo":"Registo rápido"));
  const field=(label,key,value,options=null,area=false)=>{
@@ -214,7 +215,7 @@ function edit(r,intent=""){
   else if(intent==="waiting"){due.required=true;notes.closest("label").hidden=true;}
   else if(intent==="ongoing"){notes.closest("label").hidden=true;}
  }
- form.append(mk("small",intent==="cancelled"?"Cancela apenas esta ação. Não cancela concertos, propostas nem pagamentos. Se a ficha original mudar, a ação pode voltar a aparecer.":intent==="done"?"Conclui apenas esta ação; o estado do concerto ou da negociação não muda.":intent==="ongoing"?"Acompanhamento de detalhes / logística. A data de revisão é opcional; não altera a confirmação comercial.":"O follow-up exige uma data de revisão. A ficha comercial permanece inalterada."));
+ form.append(mk("small",intent==="cancelled"?"Cancela apenas esta ação. Não cancela concertos, propostas nem pagamentos. Se a ficha original mudar, a ação pode voltar a aparecer.":intent==="done"?finance?"Conclui apenas a revisão. Não marca pagamentos como liquidados.":"Conclui apenas esta ação; o estado do concerto ou da negociação não muda.":intent==="ongoing"?"Acompanhamento de detalhes / logística. A data de revisão é opcional; não altera a confirmação comercial.":"O follow-up exige uma data de revisão. A ficha comercial permanece inalterada."));
  const error=mk("p","","status");error.setAttribute("role","status");
  const actions=mk("div",undefined,"cc-work-row-actions"),save=mk("button","Guardar","cc-primary");save.type="submit";actions.append(save,button("Cancelar",()=>{if(!editorBusy)modal.close()}));form.append(error,actions);
  const newId=crypto.randomUUID();
@@ -234,11 +235,13 @@ function edit(r,intent=""){
     saved++;
    }
    if(status.value==="waiting"||status.value==="ongoing"){filter=status.value;expanded=true;showHistory=false;}
-   modal.close();window.CaravelaControlApp?.openView("dashboard");window.dispatchEvent(new Event("caravela-control-work-updated"));void load(true);
+   const destinationFinance=finance||model.isFinancialWork({...r,title:name.value,next_step:step.value});
+   lastLoaded=0;modal.close();window.CaravelaControlApp?.openView(destinationFinance?"finance":"dashboard");if(destinationFinance)window.dispatchEvent(new CustomEvent("caravela-finance-review-saved",{detail:{status:status.value}}));window.dispatchEvent(new Event("caravela-control-work-updated"));void load(true);
   }catch(e){error.textContent=e.message}finally{editorBusy=false;save.disabled=false}
  };
  modal.append(form);if(!modal.open)modal.showModal();
 }
+window.addEventListener("caravela-finance-edit-review",e=>{if(e.detail?.record&&model.isFinancialWork(e.detail.record))edit({...e.detail.record,financeReview:true},e.detail.intent||"")});
 window.addEventListener("caravela-friendly-edit-task",e=>{if(e.detail?.record?.id)edit({...e.detail.record,kind:"work_items",overlay:e.detail.record})});
 window.addEventListener("caravela-friendly-new-task",()=>edit({kind:"work_items",title:"",status:"action",priority:"medium",channel:"other"}));
 window.addEventListener("caravela-work-mail",async e=>{

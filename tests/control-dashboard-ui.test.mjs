@@ -40,7 +40,7 @@ test("action choices are named and decisions continue to be manual",()=>{
 
 test("Preview loads cache-busted current assets and never modifies main",()=>{
  const html=get("crm-control.html");
- assert.match(html,/control-native-ui\.js\?v=20261216friendly3/);
+ assert.match(html,/control-native-ui\.js\?v=20261229finance1/);
  assert.match(html,/control-review-tasks-ui\.js\?v=20261211overview2/);
  assert.match(html,/control-native\.css\?v=20261016focus1/);
  assert.doesNotMatch(html,/control-mail-drafts-ui\.js\?/);
@@ -199,7 +199,7 @@ test("removing a native Other contact requires confirmation, verified server tom
  const html=get("crm-control.html"),ui=get("control-press-ui.js"),
   native=get("control-native-ui.js"),app=get("control-app.js");
  assert.match(html,/control-press-ui\.js\?v=20261216friendly3/);
- assert.match(html,/control-app\.js\?v=20261218inbox1/);
+ assert.match(html,/control-app\.js\?v=20261229finance1/);
  assert.match(ui,/async function removeNativeContact\(c\)/);
  assert.match(ui,/!c\?\.revision\|\|c\.origin_id\|\|c\.historical/);
  assert.match(ui,/window\.confirm\(/);
@@ -269,7 +269,7 @@ test("home press summaries link to Culture and district sections instead of copy
  assert.match(home,/caravela-press-focus-region/);
  assert.match(ui,/function pressTargets\(event\)/);
  assert.match(ui,/caravela-press-focus-region/);
- assert.match(get("crm-control.html"),/control-home-focus-ui\.js\?v=20261229expiry1/);
+ assert.match(get("crm-control.html"),/control-home-focus-ui\.js\?v=20261229finance1/);
 });
 
 
@@ -303,7 +303,7 @@ test("empty drafts and static opportunity source catalogs are collapsed by defau
   "control-booking-board-ui.js","control-home-focus-ui.js",
   "control-auto-review-ui.js",
   "control-opportunities-ui.js","control-vault-ui.js"
- ])assert.match(html,new RegExp(asset.replaceAll(".","\\.")+"\\?v="+(asset==="control-home-focus-ui.js"?"20261229expiry1":asset==="control-booking-board-ui.js"?"20261229expiry1":asset==="control-opportunities-ui.js"?"20261229expiry1":asset==="control-vault-ui.js"?"20261229agenda2":asset==="control-auto-review-ui.js"?"20261216agency2":"20261017workflow3")));
+ ])assert.match(html,new RegExp(asset.replaceAll(".","\\.")+"\\?v="+(asset==="control-home-focus-ui.js"?"20261229finance1":asset==="control-booking-board-ui.js"?"20261229expiry1":asset==="control-opportunities-ui.js"?"20261229expiry1":asset==="control-vault-ui.js"?"20261229agenda2":asset==="control-auto-review-ui.js"?"20261216agency2":"20261017workflow3")));
 });
 test("live festival radar displays provider readiness and supports PT, ES, FR",()=>{
  const ui=get("control-booking-board-ui.js"),transport=get("control-vault-ui.js"),

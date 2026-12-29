@@ -269,7 +269,7 @@ test("home press summaries link to Culture and district sections instead of copy
  assert.match(home,/caravela-press-focus-region/);
  assert.match(ui,/function pressTargets\(event\)/);
  assert.match(ui,/caravela-press-focus-region/);
- assert.match(get("crm-control.html"),/control-home-focus-ui\.js\?v=20261211work2/);
+ assert.match(get("crm-control.html"),/control-home-focus-ui\.js\?v=20261229expiry1/);
 });
 
 
@@ -303,7 +303,7 @@ test("empty drafts and static opportunity source catalogs are collapsed by defau
   "control-booking-board-ui.js","control-home-focus-ui.js",
   "control-auto-review-ui.js",
   "control-opportunities-ui.js","control-vault-ui.js"
- ])assert.match(html,new RegExp(asset.replaceAll(".","\\.")+"\\?v="+(asset==="control-home-focus-ui.js"?"20261211work2":asset==="control-booking-board-ui.js"?"20261229expiry1":asset==="control-opportunities-ui.js"?"20261229expiry1":asset==="control-vault-ui.js"?"20261229agenda2":asset==="control-auto-review-ui.js"?"20261216agency2":"20261017workflow3")));
+ ])assert.match(html,new RegExp(asset.replaceAll(".","\\.")+"\\?v="+(asset==="control-home-focus-ui.js"?"20261229expiry1":asset==="control-booking-board-ui.js"?"20261229expiry1":asset==="control-opportunities-ui.js"?"20261229expiry1":asset==="control-vault-ui.js"?"20261229agenda2":asset==="control-auto-review-ui.js"?"20261216agency2":"20261017workflow3")));
 });
 test("live festival radar displays provider readiness and supports PT, ES, FR",()=>{
  const ui=get("control-booking-board-ui.js"),transport=get("control-vault-ui.js"),

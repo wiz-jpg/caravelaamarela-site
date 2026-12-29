@@ -80,4 +80,7 @@ test("Home distinguishes application deadlines from internal reviews, reclassifi
  assert.match(radar,/dispatchEvent\(new Event\("caravela-control-opportunities-updated"\)\)/);
  assert.match(home,/setInterval\(reclassifyDate,60000\)/);
  assert.match(radar,/setInterval\(reclassifyDate,60000\)/);
+ const legacy=read("control-home-focus-ui.js");
+ assert.doesNotMatch(legacy,/À espera de resposta|fill\("waiting"/);
+ assert.match(legacy,/opportunityBucket\(x,stamp\)==="active"/);
 });
